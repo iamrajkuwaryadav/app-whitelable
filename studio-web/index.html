@@ -412,7 +412,8 @@ async function newApp() {
   Object.assign(c, {clientId:'', appName:'', shortName:'', tagline:''});
   c.android = {applicationId:'', versionName:'1.0.0', versionCode:1}; c.ios = {bundleId:''};
   c.branding = {supportPhone:'', supportEmail:'', website:''};
-  for (const k of ['apiBaseUrl','cognitoUserPoolId','cognitoAppClientId','s3Bucket','remoteConfigUrl']) c.aws[k] = '';
+  for (const k of ['cognitoUserPoolId','cognitoAppClientId','s3Bucket','remoteConfigUrl']) c.aws[k] = '';
+  c.aws.apiBaseUrl = 'https://api.example.com/v1';   // demo default so a new app saves without AWS details
   cur = {id:'', cfg:c, logo:null, isNew:true}; images = {}; srcImg = null; setDirty(false);
   fillForm(); showTab('edit'); $('appName').focus();
 }
