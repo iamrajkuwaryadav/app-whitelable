@@ -1,0 +1,652 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>White-label Studio</title>
+<style>
+  :root { --bg:#f4f5f7; --card:#fff; --line:#e3e5ea; --text:#1b1d22; --muted:#6b7080; --accent:#2f5bea; --ok:#16a34a; --err:#dc2626; }
+  * { box-sizing:border-box; }
+  [hidden] { display:none !important; }
+  body { margin:0; font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--text); }
+  header { display:flex; align-items:center; gap:12px; padding:12px 20px; background:#14161b; color:#fff; }
+  header h1 { font-size:16px; margin:0; font-weight:700; }
+  header span { color:#9aa0ad; font-size:12px; }
+  .layout { display:grid; grid-template-columns:220px minmax(0,1fr) 380px; gap:16px; padding:16px; align-items:start; }
+  aside, .preview-col { position:sticky; top:16px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:16px; margin-bottom:16px; }
+  .card h2 { font-size:13px; text-transform:uppercase; letter-spacing:.06em; color:var(--muted); margin:0 0 12px; }
+  .clients { list-style:none; margin:0; padding:0; }
+  .clients li { display:flex; align-items:center; gap:8px; padding:8px; border-radius:8px; cursor:pointer; }
+  .clients li:hover { background:#f0f2f6; }
+  .clients li.active { background:#e8eefc; font-weight:600; }
+  .dot { width:14px; height:14px; border-radius:50%; flex:none; border:1px solid rgba(0,0,0,.1); }
+  .clients small { color:var(--muted); display:block; font-size:11px; }
+  .grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
+  .grid.three { grid-template-columns:repeat(3,minmax(0,1fr)); }
+  label { display:block; font-size:12px; font-weight:600; color:var(--muted); margin-bottom:4px; }
+  input[type=text], input[type=number], input[type=email], input[type=url], select {
+    width:100%; padding:8px 10px; border:1px solid var(--line); border-radius:8px; font:inherit; background:#fff; }
+  input:focus, select:focus { outline:2px solid var(--accent); outline-offset:-1px; border-color:transparent; }
+  input[readonly] { background:#f3f4f6; color:var(--muted); }
+  .hint { font-size:11px; color:var(--muted); margin-top:3px; }
+  .row { display:flex; gap:8px; align-items:center; }
+  .colors { display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:10px; }
+  .color { display:flex; align-items:center; gap:8px; border:1px solid var(--line); border-radius:8px; padding:6px; }
+  .color input[type=color] { width:32px; height:32px; border:none; padding:0; background:none; cursor:pointer; flex:none; }
+  .color div { min-width:0; } .color label { margin:0; font-size:11px; }
+  .color input[type=text] { padding:2px 4px; border:none; font:12px ui-monospace,monospace; }
+  .presets { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:12px; }
+  .preset { display:flex; align-items:center; gap:6px; padding:5px 10px; border:1px solid var(--line); border-radius:20px; cursor:pointer; background:#fff; font:inherit; font-size:12px; }
+  .preset i { width:12px; height:12px; border-radius:50%; display:inline-block; }
+  .drop { border:2px dashed var(--line); border-radius:12px; padding:16px; display:flex; gap:16px; align-items:center; cursor:pointer; }
+  .drop.over { border-color:var(--accent); background:#eef2fd; }
+  .drop img { width:72px; height:72px; object-fit:contain; border-radius:12px; background:repeating-conic-gradient(#eee 0 25%,#fff 0 50%) 0 0/12px 12px; }
+  table { width:100%; border-collapse:collapse; }
+  th { text-align:left; font-size:11px; color:var(--muted); font-weight:600; padding:4px; }
+  td { padding:3px; } td input { padding:6px !important; }
+  .toggle { display:flex; align-items:center; gap:8px; padding:8px 10px; border:1px solid var(--line); border-radius:8px; cursor:pointer; }
+  .btn { border:none; border-radius:8px; padding:10px 14px; font:inherit; font-weight:600; cursor:pointer; background:#e9ecf2; color:var(--text); }
+  .btn.primary { background:var(--accent); color:#fff; }
+  .btn.dark { background:#14161b; color:#fff; }
+  .btn:disabled { opacity:.5; cursor:default; }
+  .btn.small { padding:6px 10px; font-size:12px; }
+  .actions { display:flex; gap:8px; flex-wrap:wrap; }
+  .msg { padding:10px 12px; border-radius:8px; margin-top:10px; white-space:pre-wrap; font-size:13px; display:none; }
+  .msg.err { display:block; background:#fdecec; color:var(--err); }
+  .msg.ok { display:block; background:#e8f7ee; color:var(--ok); }
+  .log { background:#0f1115; color:#cfd3dc; font:12px/1.5 ui-monospace,Consolas,monospace; border-radius:8px; padding:10px; height:180px; overflow:auto; white-space:pre-wrap; margin-top:10px; }
+  .status { display:flex; align-items:center; gap:8px; font-weight:600; margin-top:10px; }
+  .spinner { width:14px; height:14px; border:2px solid #c9cdd6; border-top-color:var(--accent); border-radius:50%; animation:spin .8s linear infinite; }
+  @keyframes spin { to { transform:rotate(360deg); } }
+  .downloads a { display:block; color:var(--accent); font-weight:600; margin-top:6px; text-decoration:none; }
+  .clients li input { margin:0; flex:none; }
+  .opt { display:flex; gap:6px; flex-wrap:wrap; margin:6px 0 10px; }
+  .opt label { display:flex; align-items:center; gap:5px; margin:0; padding:6px 10px; border:1px solid var(--line); border-radius:8px; color:var(--text); font-weight:500; cursor:pointer; }
+  .opt label.off { opacity:.45; cursor:not-allowed; }
+  .chips { display:flex; flex-wrap:wrap; gap:6px; min-height:26px; }
+  .chip { background:#eef0f4; border-radius:14px; padding:3px 10px; font-size:12px; font-weight:600; }
+  .jobs { margin-top:12px; display:flex; flex-direction:column; gap:6px; }
+  .job { border:1px solid var(--line); border-radius:8px; padding:8px 10px; cursor:pointer; font-size:12px; }
+  .job.sel { border-color:var(--accent); background:#f5f8ff; }
+  .job .top { display:flex; align-items:center; gap:8px; }
+  .job .top b { flex:1; font-size:13px; }
+  .badge { border-radius:10px; padding:1px 8px; font-size:11px; font-weight:700; }
+  .b-queued { background:#eef0f4; color:var(--muted); } .b-running { background:#e8eefc; color:var(--accent); }
+  .b-done { background:#e8f7ee; color:var(--ok); } .b-failed { background:#fdecec; color:var(--err); } .b-cancelled { background:#f3f4f6; color:#999; }
+  .job a { color:var(--accent); font-weight:600; text-decoration:none; }
+  .modal { position:fixed; inset:0; background:#0009; display:grid; place-items:center; z-index:10; }
+  .modal > div { background:#fff; border-radius:14px; padding:22px; width:min(360px,92vw); text-align:center; }
+  .modal #qr svg { width:240px; height:240px; }
+  .modal input { width:100%; font:12px ui-monospace,monospace; padding:8px; border:1px solid var(--line); border-radius:8px; }
+  .modal ol { text-align:left; font-size:12px; color:var(--muted); padding-left:18px; }
+  .tabs { display:flex; gap:4px; margin-bottom:12px; }
+  .tabs button { flex:1; border:none; padding:7px; border-radius:8px; background:#eef0f4; font:inherit; font-weight:600; cursor:pointer; color:var(--muted); }
+  .tabs button.on { background:#14161b; color:#fff; }
+
+  /* phone preview */
+  .phone { width:300px; height:610px; margin:0 auto; border-radius:40px; border:10px solid #111; overflow:hidden; position:relative; box-shadow:0 20px 40px rgba(0,0,0,.18); }
+  .screen { position:absolute; inset:0; display:flex; flex-direction:column; background:var(--p-bg); color:var(--p-text); font-size:12px; }
+  .sbar { height:24px; display:flex; justify-content:space-between; padding:4px 16px 0; font-size:10px; font-weight:600; }
+  .pbody { flex:1; overflow:hidden; padding:6px 12px; }
+  .phead { display:flex; align-items:center; gap:8px; margin-bottom:10px; }
+  .plogo { width:30px; height:30px; border-radius:9px; background:var(--p-primary) center/cover no-repeat; display:grid; place-items:center; color:var(--p-onprimary); font-weight:800; font-size:11px; }
+  .phead small { color:var(--p-muted); font-size:9px; display:block; }
+  .phead b { font-size:14px; }
+  .pcard { border-radius:14px; padding:12px; background:linear-gradient(135deg,var(--p-primary),var(--p-mix)); color:var(--p-onprimary); }
+  .pcard small { opacity:.75; font-size:9px; } .pcard .big { font-size:20px; font-weight:900; }
+  .pcard .stats { display:flex; justify-content:space-between; margin-top:8px; font-size:9px; }
+  .pcard .stats b { display:block; font-size:10px; }
+  .psec { display:flex; justify-content:space-between; margin:10px 2px 6px; font-weight:700; }
+  .psec span { color:var(--p-buy); font-size:9px; }
+  .pq { background:var(--p-surface); border:1px solid rgba(128,128,128,.15); border-radius:12px; padding:8px; margin-bottom:6px; }
+  .pq .top { display:flex; justify-content:space-between; align-items:center; }
+  .pq .top small { color:var(--p-muted); font-size:9px; display:block; }
+  .pq .up { color:var(--p-buy); font-size:9px; font-weight:700; text-align:right; }
+  .pq .btns { display:flex; gap:6px; margin-top:6px; }
+  .pq .btns div { flex:1; text-align:center; padding:5px; border-radius:7px; font-weight:800; font-size:9px; }
+  .pnav { height:52px; display:flex; justify-content:space-around; align-items:center; background:var(--p-surface); font-size:9px; color:var(--p-muted); font-weight:600; }
+  .pnav .on { color:var(--p-primary); }
+  .splash { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:10px; background:var(--p-splash); text-align:center; padding:20px; }
+  .splash .plogo { width:84px; height:84px; border-radius:24px; font-size:26px; }
+  .splash b { color:var(--p-primary); font-size:17px; } .splash small { color:var(--p-muted); }
+  .home { position:absolute; inset:0; background:linear-gradient(160deg,#3a4a6b,#1d2333); display:grid; grid-template-columns:repeat(4,1fr); align-content:start; gap:14px 0; padding:40px 10px; }
+  .app { display:flex; flex-direction:column; align-items:center; gap:4px; color:#fff; font-size:9px; text-align:center; }
+  .app .ic { width:46px; height:46px; border-radius:50%; background:#ffffff30; overflow:hidden; }
+  .app .ic.mine { box-shadow:0 0 0 2px #fff8; }
+  .app .ic canvas { width:100%; height:100%; display:block; }
+  @media (max-width:1100px) { .layout { grid-template-columns:1fr; } aside,.preview-col { position:static; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>White-label Studio</h1><span>Bullion app · one codebase, many clients</span>
+  <form method="post" action="/logout" style="margin-left:auto"><button class="btn small">Log out</button></form>
+</header>
+<div class="modal" id="shareModal" hidden onclick="if(event.target===this)this.hidden=true">
+  <div>
+    <h3 style="margin:0 0 4px" id="shareTitle"></h3>
+    <div class="hint" style="margin-bottom:10px">Scan with the phone camera</div>
+    <div id="qr"></div>
+    <input id="shareUrl" readonly onclick="this.select()">
+    <div class="row" style="margin-top:8px"><button class="btn small" style="flex:1" onclick="navigator.clipboard.writeText($('shareUrl').value)">Copy link</button><button class="btn small dark" style="flex:1" onclick="$('shareModal').hidden=true">Close</button></div>
+    <ol><li>Open the link on the phone and download the APK</li><li>Allow "Install unknown apps" for the browser if asked</li><li>Tap Install. The link works for 24 hours and needs no login</li></ol>
+    <div class="hint" id="shareWarn"></div>
+  </div>
+</div>
+
+<div class="layout">
+  <aside>
+    <div class="card">
+      <h2>Clients</h2>
+      <button class="btn dark" style="width:100%;margin-bottom:10px" onclick="newClient()">+ New client</button>
+      <label class="row" style="font-weight:500;color:var(--text);margin-bottom:6px"><input type="checkbox" id="selAll"> Select all for build</label>
+      <ul class="clients" id="clientList"></ul>
+      <div class="hint" style="margin-top:8px">Tick the apps to build. Click a name to edit it.</div>
+    </div>
+  </aside>
+
+  <main>
+    <div class="card">
+      <h2>1 · App identity</h2>
+      <div class="grid">
+        <div><label>App name (Play Store / launcher)</label><input type="text" id="appName" maxlength="30" placeholder="Acme Gold Bullion"><div class="hint">Max 30 characters</div></div>
+        <div><label>Short name (in-app header)</label><input type="text" id="shortName" placeholder="Acme"></div>
+        <div><label>Client ID (folder name)</label><input type="text" id="clientId" placeholder="acme"><div class="hint">lowercase, letters/digits/_ · cannot change later</div></div>
+        <div><label>Tagline (splash screen)</label><input type="text" id="tagline" placeholder="Pure gold. Live rates."></div>
+        <div><label>Android package name</label><input type="text" id="applicationId" placeholder="com.acme.bullion"><div class="hint">Permanent once published on Play Store</div></div>
+        <div><label>iOS bundle ID</label><input type="text" id="bundleId" placeholder="same as package"></div>
+        <div><label>Version name</label><input type="text" id="versionName" placeholder="1.0.0"></div>
+        <div><label>Version code</label><div class="row"><input type="number" id="versionCode" min="1"><button class="btn small" onclick="bump()">+1</button></div><div class="hint">Must increase for every Play upload</div></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>2 · Logo &amp; launcher icon</h2>
+      <div class="drop" id="drop">
+        <img id="logoImg" alt="">
+        <div>
+          <b>Drop a logo here or click to choose</b>
+          <div class="hint">PNG/JPG, square, at least 512×512 (1024 is best). Transparent PNG looks best.<br>
+          Launcher icon, adaptive icon, splash and in-app logo are all made from this one image.</div>
+          <label class="row" style="margin-top:8px;font-weight:500;color:var(--text)"><input type="checkbox" id="fullBleed" onchange="renderImages()"> Image already has its own background (use edge to edge)</label>
+        </div>
+        <input type="file" id="file" accept="image/png,image/jpeg,image/webp" hidden>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>3 · Colour theme</h2>
+      <div class="presets" id="presets"></div>
+      <div class="row" style="margin-bottom:12px">
+        <label style="margin:0">Mode</label>
+        <select id="brightness" style="width:auto"><option value="dark">Dark</option><option value="light">Light</option></select>
+      </div>
+      <div class="colors" id="colors"></div>
+    </div>
+
+    <div class="card">
+      <h2>4 · Market &amp; products</h2>
+      <div class="grid three">
+        <div><label>Currency code</label><input type="text" id="currencyCode"></div>
+        <div><label>Currency symbol</label><input type="text" id="currencySymbol"></div>
+        <div><label>Number format</label><select id="numberGrouping"><option value="indian">12,34,567 (Indian)</option><option value="western">1,234,567 (Western)</option></select></div>
+        <div><label>Tax label</label><input type="text" id="taxLabel"></div>
+        <div><label>Tax % on buy</label><input type="number" id="taxPercent" step="0.01"></div>
+      </div>
+      <table style="margin-top:12px">
+        <thead><tr><th>Code</th><th>Name</th><th>Purity</th><th>Unit</th><th>Base price</th><th>Min qty</th><th>Step</th><th></th></tr></thead>
+        <tbody id="products"></tbody>
+      </table>
+      <button class="btn small" style="margin-top:6px" onclick="addProduct()">+ Add product</button>
+    </div>
+
+    <div class="card">
+      <h2>5 · Features</h2>
+      <div class="grid three" id="features"></div>
+    </div>
+
+    <div class="card">
+      <h2>6 · Support &amp; AWS</h2>
+      <div class="grid">
+        <div><label>Support phone</label><input type="text" id="supportPhone"></div>
+        <div><label>Support email</label><input type="email" id="supportEmail"></div>
+        <div><label>Website</label><input type="url" id="website"></div>
+        <div><label>AWS region</label><input type="text" id="region"></div>
+        <div><label>API base URL</label><input type="url" id="apiBaseUrl"></div>
+        <div><label>Cognito user pool ID</label><input type="text" id="cognitoUserPoolId"></div>
+        <div><label>Cognito app client ID</label><input type="text" id="cognitoAppClientId"></div>
+        <div><label>S3 bucket</label><input type="text" id="s3Bucket"></div>
+        <div style="grid-column:1/-1"><label>Remote config URL (optional)</label><input type="url" id="remoteConfigUrl" placeholder="https://…/config.json"><div class="hint">JSON on S3/CloudFront that can change colours, flags and products without a new release</div></div>
+      </div>
+    </div>
+  </main>
+
+  <div class="preview-col">
+    <div class="card">
+      <div class="tabs">
+        <button data-tab="app" class="on">App</button><button data-tab="splash">Splash</button><button data-tab="icon">Icon</button>
+      </div>
+      <div class="phone" id="phone">
+        <div class="screen" data-view="app">
+          <div class="sbar"><span>9:41</span><span>●●● 100%</span></div>
+          <div class="pbody">
+            <div class="phead"><div class="plogo pv-logo"></div><div style="flex:1"><small>Good evening</small><b class="pv-short"></b></div>🔔</div>
+            <div class="pcard"><small>Total Portfolio Value</small><div class="big">₹6,42,180.50</div>
+              <div class="stats"><div>Wallet<b>₹1,25,400</b></div><div>Holdings<b>₹5,16,780</b></div><div>Invested<b>₹4,98,200</b></div></div></div>
+            <div class="psec">Live Rates <span>● LIVE</span></div>
+            <div id="pvQuotes"></div>
+          </div>
+          <div class="pnav"><div class="on">▣<br>Dashboard</div><div>⇅<br>Trade</div><div>▤<br>Reports</div><div>◯<br>Account</div></div>
+        </div>
+        <div class="splash" data-view="splash" hidden>
+          <div class="plogo pv-logo"></div><b class="pv-name"></b><small class="pv-tag"></small>
+        </div>
+        <div class="home" data-view="icon" hidden id="home"></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Save</h2>
+      <button class="btn" id="saveBtn" style="width:100%" onclick="save()">Save this app</button>
+      <div class="hint" id="signHint" style="margin-top:8px"></div>
+      <div class="msg" id="msg"></div>
+    </div>
+
+    <div class="card">
+      <h2>Build (Android)</h2>
+      <label>Apps to build</label>
+      <div class="chips" id="selChips"></div>
+      <label style="margin-top:10px">Output</label>
+      <div class="opt">
+        <label><input type="radio" name="kind" value="apk" checked> APK (testing)</label>
+        <label><input type="radio" name="kind" value="aab"> AAB (Play Store)</label>
+      </div>
+      <label>Build with</label>
+      <div class="opt">
+        <label><input type="radio" name="engine" value="script" checked> Script</label>
+        <label id="flLabel"><input type="radio" name="engine" value="fastlane"> fastlane</label>
+      </div>
+      <div class="hint" id="flHint"></div>
+      <label style="margin-top:10px">Upload to Google Play</label>
+      <select id="track">
+        <option value="">Don't upload: just build</option>
+        <option value="internal">Internal testing</option>
+        <option value="alpha">Closed testing (alpha)</option>
+        <option value="beta">Open testing (beta)</option>
+        <option value="production">Production</option>
+      </select>
+      <div class="hint">Upload needs fastlane + AAB, and per app: signing/keystore.jks, key.properties, play-service-account.json</div>
+      <button class="btn primary" id="buildBtn" style="width:100%;margin-top:12px" onclick="build()">Build</button>
+      <div class="jobs" id="jobs"></div>
+      <div class="row" style="justify-content:flex-end;margin-top:6px"><button class="btn small" onclick="clearDone()">Clear finished</button></div>
+      <div class="log" id="log" hidden></div>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
+<script>
+const COLOR_KEYS = [
+  ['primary','Primary (brand)'],['onPrimary','Text on primary'],['secondary','Secondary'],
+  ['background','Background'],['surface','Card surface'],['surfaceAlt','Input / chip'],
+  ['text','Text'],['textMuted','Muted text'],['buy','Buy / profit'],['sell','Sell / loss'],
+  ['splashBackground','Splash background'],
+];
+const PRESETS = {
+  'Gold Dark':   {brightness:'dark', primary:'#D4AF37',onPrimary:'#1A1405',secondary:'#F3D77B',background:'#0D0E12',surface:'#171920',surfaceAlt:'#20232C',text:'#F4F1E8',textMuted:'#8D909A',buy:'#22C55E',sell:'#EF4444',splashBackground:'#0D0E12'},
+  'Teal Light':  {brightness:'light',primary:'#0F766E',onPrimary:'#FFFFFF',secondary:'#5EEAD4',background:'#F4F7F7',surface:'#FFFFFF',surfaceAlt:'#E6EEEE',text:'#0F1F1E',textMuted:'#62726F',buy:'#15803D',sell:'#DC2626',splashBackground:'#0F766E'},
+  'Royal Purple':{brightness:'dark', primary:'#E0B252',onPrimary:'#2A1036',secondary:'#B794F4',background:'#1B0F24',surface:'#26163A',surfaceAlt:'#331E4A',text:'#F5EEFF',textMuted:'#A493B8',buy:'#34D399',sell:'#FB7185',splashBackground:'#1B0F24'},
+  'Navy Silver': {brightness:'dark', primary:'#C0C7D2',onPrimary:'#0B1530',secondary:'#7FA6E8',background:'#0B1530',surface:'#13204A',surfaceAlt:'#1B2B5C',text:'#EEF2FA',textMuted:'#8E9AB8',buy:'#4ADE80',sell:'#F87171',splashBackground:'#0B1530'},
+  'Emerald Light':{brightness:'light',primary:'#047857',onPrimary:'#FFFFFF',secondary:'#D4AF37',background:'#F6F8F5',surface:'#FFFFFF',surfaceAlt:'#E7EFE9',text:'#10201A',textMuted:'#5F7068',buy:'#047857',sell:'#B91C1C',splashBackground:'#047857'},
+  'Ruby Gold':   {brightness:'light',primary:'#9F1239',onPrimary:'#FFFFFF',secondary:'#D4AF37',background:'#FBF7F5',surface:'#FFFFFF',surfaceAlt:'#F3E8E6',text:'#2A1215',textMuted:'#7C6466',buy:'#15803D',sell:'#BE123C',splashBackground:'#9F1239'},
+};
+const FEATURES = [['sell','Sell orders'],['limitOrders','Limit orders'],['reports','Reports tab']];
+const $ = id => document.getElementById(id);
+
+let selected = new Set(), engines = {script:true, fastlane:false}, viewJob = null, logFrom = 0, lastJobs = [];
+let cfg = null, currentId = null, isNew = false, sourceImg = null, images = {}, existingLogo = null, touched = {};
+
+// ---------- clients list
+async function loadClients() {
+  const list = await (await fetch('/api/clients')).json();
+  $('clientList').innerHTML = list.map(c =>
+    `<li data-id="${c.id}" class="${c.id===currentId?'active':''}"><input type="checkbox" ${selected.has(c.id)?'checked':''}><span class="dot" style="background:${c.primary}"></span><div>${esc(c.appName)}<small>${c.id}</small></div></li>`).join('');
+  $('clientList').querySelectorAll('li').forEach(li => {
+    const cb = li.querySelector('input');
+    cb.onclick = e => { e.stopPropagation(); cb.checked ? selected.add(li.dataset.id) : selected.delete(li.dataset.id); showSel(list); };
+    li.onclick = () => openClient(li.dataset.id);
+  });
+  $('selAll').checked = list.length > 0 && list.every(c => selected.has(c.id));
+  $('selAll').onchange = () => { list.forEach(c => $('selAll').checked ? selected.add(c.id) : selected.delete(c.id)); loadClients(); };
+  showSel(list);
+  return list;
+}
+async function openClient(id) {
+  const r = await (await fetch('/api/clients/' + id)).json();
+  currentId = id; isNew = false; sourceImg = null; images = {}; existingLogo = r.logo; touched = {};
+  fill(r.config); signHint(r.hasSigning); showBuilds(r.builds); clearMsg();
+  loadClients();
+}
+async function newClient() {
+  const r = await (await fetch('/api/template')).json();
+  const c = r.config;
+  c.clientId = ''; c.appName = ''; c.shortName = ''; c.tagline = '';
+  c.android.applicationId = ''; c.android.versionName = '1.0.0'; c.android.versionCode = 1; c.ios.bundleId = '';
+  c.branding = {supportPhone:'', supportEmail:'', website:''};
+  for (const k of ['apiBaseUrl','cognitoUserPoolId','cognitoAppClientId','s3Bucket','remoteConfigUrl']) c.aws[k] = '';
+  currentId = null; isNew = true; sourceImg = null; images = {}; existingLogo = null; touched = {};
+  fill(c); signHint(false); clearMsg(); loadClients();
+  $('appName').focus();
+}
+
+// ---------- form <-> config
+const simple = {
+  appName:['appName'], shortName:['shortName'], clientId:['clientId'], tagline:['tagline'],
+  applicationId:['android','applicationId'], bundleId:['ios','bundleId'],
+  versionName:['android','versionName'], versionCode:['android','versionCode'],
+  brightness:['theme','brightness'],
+  currencyCode:['market','currencyCode'], currencySymbol:['market','currencySymbol'], numberGrouping:['market','numberGrouping'],
+  taxLabel:['market','taxLabel'], taxPercent:['market','taxPercent'],
+  supportPhone:['branding','supportPhone'], supportEmail:['branding','supportEmail'], website:['branding','website'],
+  region:['aws','region'], apiBaseUrl:['aws','apiBaseUrl'], cognitoUserPoolId:['aws','cognitoUserPoolId'],
+  cognitoAppClientId:['aws','cognitoAppClientId'], s3Bucket:['aws','s3Bucket'], remoteConfigUrl:['aws','remoteConfigUrl'],
+};
+const get = (o, p) => p.reduce((a, k) => a?.[k], o);
+const set = (o, p, v) => { let a = o; p.slice(0,-1).forEach(k => a = a[k] ??= {}); a[p.at(-1)] = v; };
+
+function fill(c) {
+  cfg = structuredClone(c);
+  for (const [id, path] of Object.entries(simple)) $(id).value = get(cfg, path) ?? '';
+  $('clientId').readOnly = !isNew;
+  renderColors(); renderProducts(); renderFeatures(); renderImages(); preview();
+}
+function collect() {
+  const c = structuredClone(cfg);
+  for (const [id, path] of Object.entries(simple)) {
+    let v = $(id).value.trim();
+    if (id === 'versionCode') v = parseInt(v || '0', 10);
+    if (id === 'taxPercent') v = parseFloat(v || '0');
+    set(c, path, v);
+  }
+  if (!c.ios.bundleId) c.ios.bundleId = c.android.applicationId;
+  if (!c.shortName) c.shortName = c.appName.split(' ')[0];
+  c.theme.splashBackground ??= c.theme.background;
+  c.market.products = [...$('products').querySelectorAll('tr')].map(tr => {
+    const v = n => tr.querySelector(`[data-k=${n}]`).value.trim();
+    return { code:v('code'), name:v('name'), purity:v('purity'), unit:v('unit')||'g',
+             basePrice:+v('basePrice'), minQty:+v('minQty')||1, step:+v('step')||1 };
+  }).filter(p => p.code && p.name && p.basePrice > 0);
+  c.features = {};
+  FEATURES.forEach(([k]) => c.features[k] = $('f_' + k).checked);
+  return c;
+}
+
+// ---------- colours
+function renderPresets() {
+  $('presets').innerHTML = Object.entries(PRESETS).map(([n, p]) =>
+    `<button class="preset" data-p="${n}"><i style="background:${p.primary}"></i><i style="background:${p.background}"></i>${n}</button>`).join('');
+  $('presets').querySelectorAll('button').forEach(b => b.onclick = () => {
+    const p = PRESETS[b.dataset.p];
+    Object.assign(cfg.theme, p); $('brightness').value = p.brightness;
+    renderColors(); renderImages(); preview();
+  });
+}
+function renderColors() {
+  $('colors').innerHTML = COLOR_KEYS.map(([k, n]) => {
+    const v = cfg.theme[k] || '#888888';
+    return `<div class="color"><input type="color" data-c="${k}" value="${v.slice(0,7)}"><div><label>${n}</label><input type="text" data-h="${k}" value="${v.toUpperCase()}"></div></div>`;
+  }).join('');
+  $('colors').querySelectorAll('[data-c]').forEach(i => i.oninput = () => {
+    cfg.theme[i.dataset.c] = i.value.toUpperCase();
+    $('colors').querySelector(`[data-h=${i.dataset.c}]`).value = i.value.toUpperCase();
+    if (i.dataset.c === 'primary') renderImages();
+    preview();
+  });
+  $('colors').querySelectorAll('[data-h]').forEach(i => i.onchange = () => {
+    let v = i.value.trim(); if (!v.startsWith('#')) v = '#' + v;
+    if (!/^#[0-9a-f]{6}$/i.test(v)) { i.value = cfg.theme[i.dataset.h]; return; }
+    cfg.theme[i.dataset.h] = v.toUpperCase();
+    $('colors').querySelector(`[data-c=${i.dataset.h}]`).value = v;
+    if (i.dataset.h === 'primary') renderImages();
+    preview();
+  });
+}
+
+// ---------- products / features
+function productRow(p = {}) {
+  const f = (k, w, t = 'text') => `<td><input type="${t}" data-k="${k}" value="${esc(p[k] ?? '')}" style="width:${w}" ${t==='number'?'step="any"':''}></td>`;
+  return `<tr>${f('code','80px')}${f('name','100%')}${f('purity','56px')}${f('unit','44px')}${f('basePrice','90px','number')}${f('minQty','60px','number')}${f('step','56px','number')}<td><button class="btn small" onclick="this.closest('tr').remove();preview()">✕</button></td></tr>`;
+}
+function renderProducts() { $('products').innerHTML = cfg.market.products.map(productRow).join(''); }
+function addProduct() { $('products').insertAdjacentHTML('beforeend', productRow({unit:'g', minQty:1, step:1})); }
+function renderFeatures() {
+  $('features').innerHTML = FEATURES.map(([k, n]) =>
+    `<label class="toggle"><input type="checkbox" id="f_${k}" ${cfg.features?.[k] !== false ? 'checked' : ''} onchange="preview()"> ${n}</label>`).join('');
+}
+
+// ---------- logo -> logo.png / icon.png / icon_foreground.png
+$('drop').onclick = e => { if (e.target.type !== 'checkbox') $('file').click(); };
+$('file').onchange = e => e.target.files[0] && readImage(e.target.files[0]);
+['dragover','dragenter'].forEach(t => $('drop').addEventListener(t, e => { e.preventDefault(); $('drop').classList.add('over'); }));
+['dragleave','drop'].forEach(t => $('drop').addEventListener(t, e => { e.preventDefault(); $('drop').classList.remove('over'); }));
+$('drop').addEventListener('drop', e => e.dataTransfer.files[0] && readImage(e.dataTransfer.files[0]));
+
+function readImage(file) {
+  const img = new Image();
+  img.onload = () => {
+    if (Math.min(img.width, img.height) < 256) return showMsg('err', 'Logo is too small. Use at least 512×512.');
+    sourceImg = img; renderImages(); clearMsg();
+  };
+  img.src = URL.createObjectURL(file);
+}
+function draw(size, {bg = null, scale = 1, cover = false} = {}) {
+  const c = document.createElement('canvas'); c.width = c.height = size;
+  const x = c.getContext('2d');
+  if (bg) { x.fillStyle = bg; x.fillRect(0, 0, size, size); }
+  if (sourceImg) {
+    const box = size * scale, r = sourceImg.width / sourceImg.height;
+    let w = box, h = box;
+    if (cover ? r > 1 : r < 1) w = box * r; else h = box / r;
+    if (cover) { w = Math.max(w, box); h = Math.max(h, box); }
+    x.imageSmoothingQuality = 'high';
+    x.drawImage(sourceImg, (size - w) / 2, (size - h) / 2, w, h);
+  }
+  return c;
+}
+function renderImages() {
+  const full = $('fullBleed').checked, primary = cfg?.theme?.primary || '#888';
+  if (sourceImg) {
+    images = {
+      logo: draw(512, full ? {cover:true} : {scale:1}).toDataURL('image/png'),
+      icon: draw(1024, full ? {cover:true} : {bg:primary, scale:0.7}).toDataURL('image/png'),
+      iconForeground: draw(1024, full ? {cover:true} : {scale:0.56}).toDataURL('image/png'),
+    };
+  }
+  const shown = images.logo || existingLogo;
+  $('logoImg').src = shown || '';
+  $('logoImg').style.visibility = shown ? 'visible' : 'hidden';
+  preview();
+}
+
+// ---------- live preview
+function mix(a, b, t) {
+  const p = h => [1,3,5].map(i => parseInt(h.slice(i, i+2), 16));
+  const [x, y] = [p(a), p(b)];
+  return '#' + x.map((v, i) => Math.round(v + (y[i] - v) * t).toString(16).padStart(2, '0')).join('');
+}
+function preview() {
+  if (!cfg) return;
+  const c = collect(), t = c.theme, s = $('phone').style;
+  const vars = {bg:t.background, text:t.text, primary:t.primary, onprimary:t.onPrimary, surface:t.surface,
+                muted:t.textMuted, buy:t.buy, sell:t.sell, splash:t.splashBackground||t.background, mix:mix(t.primary, t.secondary, .55)};
+  for (const [k, v] of Object.entries(vars)) s.setProperty('--p-' + k, v);
+  const logo = images.logo || existingLogo;
+  document.querySelectorAll('.pv-logo').forEach(e => {
+    e.style.backgroundImage = logo ? `url(${logo})` : '';
+    e.textContent = logo ? '' : (c.shortName || c.appName || '?').slice(0, 2).toUpperCase();
+  });
+  document.querySelectorAll('.pv-short').forEach(e => e.textContent = c.shortName || 'Short name');
+  document.querySelectorAll('.pv-name').forEach(e => e.textContent = c.appName || 'App name');
+  document.querySelectorAll('.pv-tag').forEach(e => e.textContent = c.tagline);
+  const sym = c.market.currencySymbol || '';
+  $('pvQuotes').innerHTML = c.market.products.slice(0, 3).map(p => `
+    <div class="pq"><div class="top"><div><b>${esc(p.name)}</b><small>per ${esc(p.unit)} · ${esc(p.purity)}</small></div>
+      <div class="up"><b style="color:${t.text};font-size:11px">${sym}${Number(p.basePrice).toLocaleString('en-IN',{minimumFractionDigits:2})}</b><br>▲ +0.42%</div></div>
+      <div class="btns"><div style="background:${t.buy}22;color:${t.buy}">BUY</div>${c.features.sell ? `<div style="background:${t.sell}22;color:${t.sell}">SELL</div>` : ''}</div></div>`).join('');
+  renderHome(c);
+}
+function renderHome(c) {
+  const others = ['#4285F4','#34A853','#EA4335','#FBBC05','#9C27B0','#00ACC1','#FF7043'];
+  let html = '';
+  for (let i = 0; i < 12; i++) {
+    if (i === 5) html += `<div class="app"><div class="ic mine" id="myIcon"></div>${esc((c.appName || 'App').slice(0, 14))}</div>`;
+    else html += `<div class="app"><div class="ic" style="background:${others[i % others.length]}55"></div>App</div>`;
+  }
+  $('home').innerHTML = html;
+  const ic = $('myIcon'), cv = document.createElement('canvas'); cv.width = cv.height = 92;
+  const x = cv.getContext('2d');
+  const src = images.icon ? Object.assign(new Image(), {src: images.icon}) : null;
+  const paint = () => {
+    if (src) x.drawImage(src, 0, 0, 92, 92);
+    else if (existingLogo) { x.fillStyle = c.theme.primary; x.fillRect(0,0,92,92); const im = new Image(); im.onload = () => x.drawImage(im, 14, 14, 64, 64); im.src = existingLogo; }
+    else { x.fillStyle = c.theme.primary; x.fillRect(0,0,92,92); x.fillStyle = c.theme.onPrimary; x.font = 'bold 32px system-ui'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText((c.shortName||c.appName||'?').slice(0,2).toUpperCase(), 46, 48); }
+  };
+  src ? (src.onload = paint) : paint();
+  ic.appendChild(cv);
+}
+document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => {
+  document.querySelectorAll('.tabs button').forEach(x => x.classList.toggle('on', x === b));
+  document.querySelectorAll('[data-view]').forEach(v => v.hidden = v.dataset.view !== b.dataset.tab);
+});
+document.querySelector('main').addEventListener('input', e => {
+  // For a new client, suggest id / package / short name from the app name.
+  if (isNew && e.target.id === 'appName') {
+    const words = e.target.value.toLowerCase().replace(/[^a-z0-9 ]/g, '').trim().split(/\s+/).filter(Boolean);
+    if (!touched.clientId) $('clientId').value = words.join('').slice(0, 30);
+    if (!touched.applicationId && words.length) $('applicationId').value = 'com.' + words[0].replace(/^\d+/, '') + '.' + (words.slice(1).join('') || 'app');
+    if (!touched.shortName) $('shortName').value = e.target.value.split(' ')[0];
+  } else if (e.target.id) touched[e.target.id] = true;
+  preview();
+});
+
+// ---------- save / build
+function bump() { $('versionCode').value = (parseInt($('versionCode').value || '0', 10) + 1); }
+async function save() {
+  const c = collect();
+  const id = isNew ? $('clientId').value.trim() : currentId;
+  if (!/^[a-z][a-z0-9_]{1,40}$/.test(id || '')) { showMsg('err', 'Client ID must be lowercase letters, digits or _ (e.g. acmegold)'); return false; }
+  if (isNew && !sourceImg && !confirm('No logo uploaded. A placeholder icon will be generated from your colours. Continue?')) return false;
+  if (isNew && (await (await fetch('/api/clients')).json()).some(x => x.id === id)) { showMsg('err', `Client "${id}" already exists.`); return false; }
+  setBusy(true);
+  try {
+    const r = await fetch('/api/clients/' + id, {method:'PUT', headers:{'Content-Type':'application/json'}, body: JSON.stringify({config:c, ...images})});
+    const j = await r.json();
+    if (!r.ok) { showMsg('err', j.error || 'Save failed'); return false; }
+    showMsg('ok', `Saved clients/${id}/`);
+    if (isNew) { isNew = false; currentId = id; $('clientId').readOnly = true; }
+    if (images.logo) { existingLogo = images.logo; }
+    cfg = c; await loadClients();
+    return true;
+  } finally { setBusy(false); }
+}
+function showSel(list) {
+  const ids = [...selected].filter(id => list.some(c => c.id === id));
+  selected = new Set(ids);
+  $('selChips').innerHTML = ids.length ? ids.map(id => `<span class="chip">${esc(id)}</span>`).join('')
+    : `<span class="hint">Nothing ticked: will build the app open in the form${currentId ? ` (${esc(currentId)})` : ''}</span>`;
+  $('buildBtn').textContent = `Build ${ids.length > 1 ? ids.length + ' apps' : '1 app'}`;
+}
+const radio = n => document.querySelector(`input[name=${n}]:checked`).value;
+
+async function build() {
+  let ids = [...selected];
+  if (!ids.length) {
+    if (!await save()) return;          // build the app open in the form
+    ids = [currentId];
+  } else if (currentId && ids.includes(currentId) && !await save()) return;
+  const kind = radio('kind'), engine = radio('engine'), track = $('track').value;
+  if (track && (engine !== 'fastlane' || kind !== 'aab')) return showMsg('err', 'Uploading to Play needs "fastlane" and "AAB".');
+  if (track === 'production' && !confirm(`Upload ${ids.join(', ')} to PRODUCTION on Google Play?`)) return;
+  const r = await fetch('/api/build', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({clients:ids, kind, engine, track})});
+  const j = await r.json();
+  if (!r.ok) return showMsg('err', j.error);
+  showMsg('ok', `Queued ${ids.length} build(s)`);
+  selectJob(j.queued[0].id);
+}
+function selectJob(id) { viewJob = id; logFrom = 0; $('log').textContent = ''; $('log').hidden = false; renderJobs(lastJobs); }
+async function cancelJob(id, e) { e.stopPropagation(); await fetch('/api/queue/' + id, {method:'DELETE'}); }
+async function clearDone() { await fetch('/api/queue/clear', {method:'POST'}); if (!lastJobs.some(j => j.id === viewJob && ['queued','running'].includes(j.status))) { viewJob = null; $('log').hidden = true; } }
+function dur(j) {
+  if (!j.started) return '';
+  const s = Math.round(((j.finished ? new Date(j.finished) : Date.now()) - new Date(j.started)) / 1000);
+  return `${Math.floor(s/60)}m ${s%60}s`;
+}
+function renderJobs(jobs) {
+  $('jobs').innerHTML = jobs.slice().reverse().map(j => `
+    <div class="job ${j.id===viewJob?'sel':''}" onclick="selectJob(${j.id})">
+      <div class="top"><b>${esc(j.clientId)}</b><span class="badge b-${j.status}">${j.status === 'running' ? '⏳ running' : j.status}</span></div>
+      <div class="hint">${j.kind.toUpperCase()} · ${j.engine}${j.track ? ' · upload → ' + j.track : ''} ${dur(j) ? '· ' + dur(j) : ''}
+        ${j.artifact ? ` · <a href="/download/${j.clientId}/${encodeURIComponent(j.artifact)}" onclick="event.stopPropagation()">⬇ ${esc(j.artifact)}</a>` : ''}
+        ${j.artifact && j.kind === 'apk' ? ` · <a href="#" onclick="share('${j.clientId}','${encodeURIComponent(j.artifact)}',event)">📱 Install on phone</a>` : ''}
+        ${j.status === 'queued' ? ` · <a href="#" onclick="cancelJob(${j.id}, event)">cancel</a>` : ''}</div>
+    </div>`).join('');
+}
+async function poll() {
+  try {
+    const q = await (await fetch(`/api/queue?job=${viewJob ?? ''}&from=${logFrom}`)).json();
+    engines = q.engines; lastJobs = q.jobs;
+    if (q.log.length) { $('log').textContent += q.log.join('\n') + '\n'; $('log').scrollTop = 1e9; logFrom += q.log.length; }
+    renderJobs(q.jobs);
+    const fl = $('flLabel'), inp = fl.querySelector('input');
+    inp.disabled = !engines.fastlane; fl.classList.toggle('off', !engines.fastlane);
+    if (!engines.fastlane && inp.checked) document.querySelector('input[name=engine][value=script]').checked = true;
+    $('flHint').innerHTML = engines.fastlane ? 'fastlane found ✓' : 'fastlane is not installed. Script builds work the same. <a href="#" onclick="refreshEngines(event)">re-check</a>';
+    $('buildBtn').disabled = false;
+  } catch (e) { /* server restarting */ }
+  setTimeout(poll, 1500);
+}
+async function refreshEngines(e) { e.preventDefault(); await fetch('/api/engines/refresh', {method:'POST'}); }
+async function openBuilds(id) {}
+function showBuilds(b) {
+  if (!b.length) return;
+  const f = b[0];
+  $('signHint').innerHTML += `<br>Last build: <a href="/download/${currentId}/${encodeURIComponent(f.name)}">⬇ ${esc(f.name)}</a> (${(f.size/1048576).toFixed(1)} MB)`
+    + (f.name.endsWith('.apk') ? ` · <a href="#" onclick="share('${currentId}','${encodeURIComponent(f.name)}',event)">📱 Install on phone</a>` : '');
+}
+async function share(clientId, file, e) {
+  e?.preventDefault(); e?.stopPropagation();
+  file = decodeURIComponent(file);
+  const r = await fetch('/api/share', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({clientId, file})});
+  const j = await r.json();
+  if (!r.ok) return showMsg('err', j.error);
+  const url = location.origin + j.path;
+  $('shareTitle').textContent = file;
+  $('shareUrl').value = url;
+  $('shareWarn').textContent = /^(localhost|127\.)/.test(location.hostname)
+    ? '⚠ This page is open as localhost, so a phone cannot reach this link. Start the Studio with --lan (same Wi-Fi) or open it through your tunnel URL.' : '';
+  try {
+    const qr = qrcode(0, 'M'); qr.addData(url); qr.make();
+    $('qr').innerHTML = qr.createSvgTag({cellSize: 6, margin: 2, scalable: true});
+  } catch (_) { $('qr').innerHTML = '<div class="hint">QR library could not load (offline?). Use the link below.</div>'; }
+  $('shareModal').hidden = false;
+}
+// Session expired → back to login.
+const _fetch = window.fetch;
+window.fetch = async (...a) => { const r = await _fetch(...a); if (r.status === 401) location.href = '/login'; return r; };
+
+function signHint(has) {
+  $('signHint').innerHTML = has ? '🔐 Release key found: AAB is ready for Play upload.'
+    : `⚠ No release key in clients/${currentId || '&lt;id&gt;'}/signing/, so builds use debug signing (fine for testing, not for Play Store).`;
+}
+function setBusy(b) { ['saveBtn','buildBtn'].forEach(i => $(i).disabled = b); }
+function showMsg(kind, text) { const m = $('msg'); m.className = 'msg ' + kind; m.textContent = text; }
+function clearMsg() { $('msg').className = 'msg'; }
+function esc(s) { return String(s ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch])); }
+
+renderPresets();
+loadClients().then(l => l.length ? openClient(l[0].id) : newClient());
+poll();
+</script>
+</body>
+</html>

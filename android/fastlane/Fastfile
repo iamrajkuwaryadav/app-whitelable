@@ -1,0 +1,91 @@
+# White-label Android lanes. Run from the android/ folder:
+#
+#   fastlane android build     client:goldline            # AAB  -> build_wl/goldline/
+#   fastlane android build     client:goldline type:apk   # APK  (for testing)
+#   fastlane android deploy    client:goldline track:internal
+#   fastlane android build_all                             # every client in clients/
+#   fastlane android build_all clients:goldline,silverleaf type:apk
+#
+# Client preparation (package, name, icon, splash, signing) is done by
+# tool/whitelabel.dart, so the Studio, the CLI and fastlane all build the same way.
+
+require "json"
+
+default_platform(:android)
+
+ROOT = File.expand_path("../..", __dir__)
+
+def client_config(client)
+  path = File.join(ROOT, "clients", client, "config.json")
+  UI.user_error!("No such client: #{path}") unless File.exist?(path)
+  JSON.parse(File.read(path, encoding: "utf-8"))
+end
+
+def all_clients
+  Dir.children(File.join(ROOT, "clients"))
+     .select { |d| File.directory?(File.join(ROOT, "clients", d)) && !d.start_with?("_") }
+     .sort
+end
+
+def artifact_path(client, type)
+  a = client_config(client)["android"]
+  ext = type == "apk" ? "apk" : "aab"
+  File.join(ROOT, "build_wl", client, "#{client}-#{a['versionName']}+#{a['versionCode']}.#{ext}")
+end
+
+platform :android do
+  desc "Prepare and build one client. Options: client:<id> type:aab|apk"
+  lane :build do |options|
+    client = options[:client] or UI.user_error!("Pass client:<id>")
+    type = options[:type].to_s == "apk" ? "apk" : "aab"
+    args = ["dart", "run", "tool/whitelabel.dart", "build", client]
+    args << "--apk" if type == "apk"
+    Dir.chdir(ROOT) { sh(*args) }
+
+    out = artifact_path(client, type)
+    UI.user_error!("Build finished but #{out} is missing") unless File.exist?(out)
+    UI.success("#{client}: #{out}")
+    out
+  end
+
+  desc "Build an AAB and upload it to Google Play. Options: client:<id> track:internal|alpha|beta|production"
+  lane :deploy do |options|
+    client = options[:client] or UI.user_error!("Pass client:<id>")
+    track = (options[:track] || "internal").to_s
+    key = File.join(ROOT, "clients", client, "signing", "play-service-account.json")
+    UI.user_error!("Missing #{key} (Google Play service-account JSON for this app)") unless File.exist?(key)
+    keystore = File.join(ROOT, "clients", client, "signing", "keystore.jks")
+    UI.user_error!("Missing #{keystore}: Play rejects debug-signed bundles") unless File.exist?(keystore)
+
+    aab = build(client: client, type: "aab")
+    upload_to_play_store(
+      package_name: client_config(client)["android"]["applicationId"],
+      aab: aab,
+      track: track,
+      json_key: key,
+      release_status: track == "production" ? "completed" : "draft",
+      skip_upload_metadata: true,
+      skip_upload_changelogs: true,
+      skip_upload_images: true,
+      skip_upload_screenshots: true
+    )
+    UI.success("#{client}: uploaded to #{track}")
+  end
+
+  desc "Build many clients one after another. Options: clients:a,b,c (default all) type:aab|apk"
+  lane :build_all do |options|
+    list = options[:clients] ? options[:clients].to_s.split(",").map(&:strip) : all_clients
+    ok, failed = [], []
+    list.each do |client|
+      begin
+        ok << build(client: client, type: options[:type])
+      rescue => e
+        failed << "#{client}: #{e.message}"
+      end
+    end
+    UI.header("build_all: #{ok.size} ok, #{failed.size} failed")
+    ok.each { |p| UI.success(p) }
+    failed.each { |f| UI.error(f) }
+    UI.user_error!("#{failed.size} client(s) failed") unless failed.empty?
+  end
+end

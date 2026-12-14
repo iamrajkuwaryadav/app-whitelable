@@ -1,0 +1,130 @@
+# Builds white-label Android apps on GitHub and publishes each APK/AAB to a
+# GitHub Release named app-<client>, so a phone can download it from a fixed link:
+#   https://github.com/<owner>/<repo>/releases/download/app-<client>/<client>.apk
+# Started from the web Studio (studio-web/) or from the Actions tab.
+name: Build apps
+run-name: "Build ${{ inputs.clients || 'all' }} (${{ inputs.kind || 'apk' }}) ${{ inputs.request_id }}"
+
+on:
+  workflow_dispatch:
+    inputs:
+      clients:
+        description: "Comma-separated client ids (empty = all)"
+        default: "goldline,silverleaf"
+        required: false
+      kind:
+        description: "apk (install on phone) or aab (Play Store)"
+        type: choice
+        options: [apk, aab]
+        default: apk
+      request_id:
+        description: "Set by the Studio so it can find this run"
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-apps-${{ inputs.clients }}
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      clients: ${{ steps.list.outputs.clients }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: list
+        env:
+          REQ: ${{ inputs.clients }}
+        run: |
+          if [ -z "$REQ" ]; then
+            ids=$(ls clients | grep -v '^_')
+          else
+            ids=$(echo "$REQ" | tr ',' '\n' | tr -d ' ')
+          fi
+          json="["
+          for id in $ids; do
+            if ! echo "$id" | grep -Eq '^[a-z][a-z0-9_]{1,40}$'; then echo "::error::bad client id $id"; exit 1; fi
+            if [ ! -f "clients/$id/config.json" ]; then echo "::error::no client $id"; exit 1; fi
+            json="$json\"$id\","
+          done
+          json="${json%,}]"
+          echo "clients=$json" >> "$GITHUB_OUTPUT"
+          echo "Building: $json"
+
+  build:
+    needs: plan
+    name: build (${{ matrix.client }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        client: ${{ fromJSON(needs.plan.outputs.clients) }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: gradle
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: "3.47.0"
+          cache: true
+
+      # Same debug key on every run, so a new APK installs over the old one.
+      - name: Use shared demo debug key
+        run: mkdir -p ~/.android && cp ci/demo-debug.keystore ~/.android/debug.keystore
+
+      - name: Get packages
+        run: flutter pub get
+
+      - name: Validate config
+        run: dart run tool/whitelabel.dart validate ${{ matrix.client }}
+
+      # Optional release signing: add repository secrets
+      #   KEYSTORE_<CLIENT>_B64  (base64 of keystore.jks)  and  KEY_PROPERTIES_<CLIENT>
+      # Without them the build is debug-signed (fine for installing on a phone).
+      - name: Restore signing key
+        env:
+          KS: ${{ secrets[format('KEYSTORE_{0}_B64', matrix.client)] }}
+          KP: ${{ secrets[format('KEY_PROPERTIES_{0}', matrix.client)] }}
+        run: |
+          if [ -n "$KS" ] && [ -n "$KP" ]; then
+            mkdir -p clients/${{ matrix.client }}/signing
+            echo "$KS" | base64 -d > clients/${{ matrix.client }}/signing/keystore.jks
+            printf '%s\n' "$KP" > clients/${{ matrix.client }}/signing/key.properties
+            echo "Release signing enabled"
+          else
+            echo "No signing secrets: debug signing"
+          fi
+
+      - name: Build
+        run: dart run tool/whitelabel.dart build ${{ matrix.client }} ${{ inputs.kind == 'aab' && ' ' || '--apk' }}
+
+      - name: Publish to release app-${{ matrix.client }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ID: ${{ matrix.client }}
+          KIND: ${{ inputs.kind || 'apk' }}
+        run: |
+          ext=$([ "$KIND" = "aab" ] && echo aab || echo apk)
+          file=$(ls -t build_wl/$ID/*.$ext | head -1)
+          cp "$file" "build_wl/$ID/$ID.$ext"
+          name=$(python3 -c "import json;print(json.load(open('clients/$ID/config.json'))['appName'])")
+          notes="$name — built $(date -u '+%Y-%m-%d %H:%M UTC') from ${GITHUB_SHA::7}. Versioned file: $(basename "$file")"
+          if ! gh release view "app-$ID" >/dev/null 2>&1; then
+            gh release create "app-$ID" --target "$GITHUB_SHA" --title "$name" --notes "$notes" --latest=false
+          else
+            gh release edit "app-$ID" --title "$name" --notes "$notes"
+          fi
+          gh release upload "app-$ID" "build_wl/$ID/$ID.$ext" "$file" --clobber
+          echo "### $name" >> "$GITHUB_STEP_SUMMARY"
+          echo "https://github.com/$GITHUB_REPOSITORY/releases/download/app-$ID/$ID.$ext" >> "$GITHUB_STEP_SUMMARY"

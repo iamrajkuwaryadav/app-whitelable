@@ -1,0 +1,2 @@
+# Package name and Play key are per client, so they are set inside each lane
+# from clients/<id>/config.json — nothing client-specific lives here.

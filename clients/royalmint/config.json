@@ -1,0 +1,57 @@
+{
+  "clientId": "royalmint",
+  "appName": "Royal Mint Traders",
+  "shortName": "RoyalMint",
+  "tagline": "Heritage bullion, modern trading",
+  "android": {
+    "applicationId": "com.royalminttraders.app",
+    "versionName": "1.4.2",
+    "versionCode": 14
+  },
+  "ios": { "bundleId": "com.royalminttraders.app" },
+  "theme": {
+    "brightness": "dark",
+    "primary": "#E0B252",
+    "onPrimary": "#2A1036",
+    "secondary": "#B794F4",
+    "background": "#1B0F24",
+    "surface": "#26163A",
+    "surfaceAlt": "#331E4A",
+    "text": "#F5EEFF",
+    "textMuted": "#A493B8",
+    "buy": "#34D399",
+    "sell": "#FB7185",
+    "splashBackground": "#1B0F24"
+  },
+  "branding": {
+    "supportPhone": "+91 98765 00003",
+    "supportEmail": "care@royalmint.example",
+    "website": "https://royalmint.example"
+  },
+  "market": {
+    "currencyCode": "INR",
+    "currencySymbol": "₹",
+    "numberGrouping": "indian",
+    "taxLabel": "GST",
+    "taxPercent": 3,
+    "products": [
+      { "code": "XAU999", "name": "Gold 24K", "purity": "999", "unit": "g", "basePrice": 7862.40, "minQty": 1, "step": 1 },
+      { "code": "XAU916", "name": "Gold 22K", "purity": "916", "unit": "g", "basePrice": 7206.10, "minQty": 1, "step": 1 },
+      { "code": "XAG999", "name": "Silver", "purity": "999", "unit": "g", "basePrice": 96.35, "minQty": 50, "step": 50 },
+      { "code": "XPT950", "name": "Platinum", "purity": "950", "unit": "g", "basePrice": 3120.75, "minQty": 1, "step": 1 }
+    ]
+  },
+  "features": {
+    "sell": false,
+    "limitOrders": true,
+    "reports": true
+  },
+  "aws": {
+    "region": "ap-south-1",
+    "apiBaseUrl": "https://api.royalmint.example.com/v1",
+    "cognitoUserPoolId": "ap-south-1_RoYaLmNt3",
+    "cognitoAppClientId": "royalmint-app-client-id",
+    "s3Bucket": "wl-assets-royalmint",
+    "remoteConfigUrl": ""
+  }
+}

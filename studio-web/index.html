@@ -1,0 +1,727 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#14161b">
+<title>White-label Studio</title>
+<style>
+  :root { --bg:#f4f5f7; --card:#fff; --line:#e3e5ea; --text:#1b1d22; --muted:#6b7080; --accent:#2f5bea; --ok:#16a34a; --err:#dc2626; --warn:#b45309; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  [hidden] { display:none !important; }
+  html, body { margin:0; background:var(--bg); color:var(--text); font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; }
+  header { position:sticky; top:0; z-index:5; display:flex; align-items:center; gap:10px; padding:10px 14px; padding-top:max(10px, env(safe-area-inset-top)); background:#14161b; color:#fff; }
+  header h1 { font-size:16px; margin:0; flex:1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  header .pill { font-size:11px; padding:3px 8px; border-radius:10px; background:#ffffff1f; }
+  header button { background:none; border:none; color:#fff; font-size:20px; padding:4px; cursor:pointer; }
+  main { padding:12px 12px 90px; max-width:1200px; margin:0 auto; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:14px; margin-bottom:12px; }
+  .card h2 { font-size:12px; text-transform:uppercase; letter-spacing:.06em; color:var(--muted); margin:0 0 10px; }
+  details.card { padding:0; } details.card > summary { padding:14px; font-weight:700; cursor:pointer; list-style:none; display:flex; justify-content:space-between; }
+  details.card > summary::after { content:'▾'; color:var(--muted); } details.card[open] > summary::after { content:'▴'; }
+  details.card > .in { padding:0 14px 14px; }
+  label { display:block; font-size:12px; font-weight:600; color:var(--muted); margin:0 0 4px; }
+  .f { margin-bottom:12px; }
+  input[type=text], input[type=number], input[type=email], input[type=url], input[type=password], select {
+    width:100%; padding:11px 12px; border:1px solid var(--line); border-radius:10px; font:inherit; font-size:16px; background:#fff; color:var(--text); }
+  input:focus, select:focus { outline:2px solid var(--accent); outline-offset:-1px; border-color:transparent; }
+  input[readonly] { background:#f3f4f6; color:var(--muted); }
+  .hint { font-size:12px; color:var(--muted); margin-top:3px; }
+  .row { display:flex; gap:8px; align-items:center; }
+  .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  .btn { border:none; border-radius:10px; padding:12px 16px; font:inherit; font-weight:700; cursor:pointer; background:#e9ecf2; color:var(--text); text-decoration:none; display:inline-flex; align-items:center; justify-content:center; gap:6px; }
+  .btn.primary { background:var(--accent); color:#fff; } .btn.dark { background:#14161b; color:#fff; } .btn.green { background:var(--ok); color:#fff; }
+  .btn.small { padding:7px 11px; font-size:13px; border-radius:8px; } .btn.block { width:100%; }
+  .btn:disabled { opacity:.45; cursor:default; }
+  .msg { padding:10px 12px; border-radius:10px; margin:10px 0; white-space:pre-wrap; font-size:14px; }
+  .msg.err { background:#fdecec; color:var(--err); } .msg.ok { background:#e8f7ee; color:var(--ok); } .msg.info { background:#eef2fd; color:var(--accent); } .msg.warn { background:#fff6e5; color:var(--warn); }
+
+  /* tabs */
+  nav.tabs { position:fixed; bottom:0; left:0; right:0; z-index:5; display:flex; background:#fff; border-top:1px solid var(--line); padding-bottom:env(safe-area-inset-bottom); }
+  nav.tabs button { flex:1; border:none; background:none; padding:9px 0 8px; font:inherit; font-size:11px; font-weight:700; color:var(--muted); cursor:pointer; }
+  nav.tabs button b { display:block; font-size:20px; line-height:1.2; }
+  nav.tabs button.on { color:var(--accent); }
+  nav.tabs .dot { display:inline-block; width:7px; height:7px; border-radius:50%; background:var(--err); margin-left:2px; vertical-align:top; }
+
+  /* app list */
+  .app { display:flex; align-items:center; gap:12px; padding:12px; border:1px solid var(--line); border-radius:14px; background:#fff; margin-bottom:10px; }
+  .app.cur { border-color:var(--accent); box-shadow:0 0 0 1px var(--accent); }
+  .app img, .app .ph { width:50px; height:50px; border-radius:14px; flex:none; object-fit:cover; display:grid; place-items:center; font-weight:800; }
+  .app .info { flex:1; min-width:0; }
+  .app .info b { display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .app .info small { color:var(--muted); font-size:12px; display:block; }
+  .app input[type=checkbox] { width:22px; height:22px; flex:none; }
+  .acts { display:flex; gap:6px; flex-wrap:wrap; margin-top:6px; }
+
+  /* colours */
+  .presets { display:flex; gap:8px; overflow-x:auto; padding-bottom:6px; margin-bottom:8px; }
+  .preset { flex:none; display:flex; align-items:center; gap:6px; padding:8px 12px; border:1px solid var(--line); border-radius:20px; background:#fff; font:inherit; font-size:13px; cursor:pointer; }
+  .preset i { width:14px; height:14px; border-radius:50%; display:inline-block; border:1px solid #0001; }
+  .colors { display:grid; grid-template-columns:repeat(auto-fill,minmax(140px,1fr)); gap:8px; }
+  .color { display:flex; align-items:center; gap:8px; border:1px solid var(--line); border-radius:10px; padding:6px; }
+  .color input[type=color] { width:38px; height:38px; border:none; padding:0; background:none; flex:none; }
+  .color label { margin:0; font-size:11px; } .color input[type=text] { border:none; padding:2px 0; font:13px ui-monospace,monospace; }
+  .drop { border:2px dashed var(--line); border-radius:14px; padding:14px; display:flex; gap:14px; align-items:center; cursor:pointer; }
+  .drop img { width:72px; height:72px; object-fit:contain; border-radius:14px; flex:none; background:repeating-conic-gradient(#eee 0 25%,#fff 0 50%) 0 0/12px 12px; }
+  .toggle { display:flex; align-items:center; justify-content:space-between; padding:10px 2px; border-bottom:1px solid var(--line); font-weight:600; }
+  .toggle input { width:22px; height:22px; }
+  .prod { border:1px solid var(--line); border-radius:10px; padding:10px; margin-bottom:8px; }
+
+  /* mini live preview on the edit tab */
+  .mini { position:sticky; top:52px; z-index:4; border-radius:14px; padding:10px 12px; margin-bottom:12px; display:flex; align-items:center; gap:10px; box-shadow:0 6px 16px #0002; }
+  .mini .plogo { width:38px; height:38px; }
+  .mini .t { flex:1; min-width:0; } .mini .t b { display:block; font-size:15px; } .mini .t small { font-size:11px; opacity:.7; }
+  .mini .bs { display:flex; gap:5px; } .mini .bs span { font-size:10px; font-weight:800; padding:5px 8px; border-radius:6px; }
+
+  /* phone preview */
+  .ptabs { display:flex; gap:4px; margin-bottom:12px; }
+  .ptabs button { flex:1; border:none; padding:9px; border-radius:10px; background:#eef0f4; font:inherit; font-weight:700; cursor:pointer; color:var(--muted); }
+  .ptabs button.on { background:#14161b; color:#fff; }
+  .phone { width:min(300px, 86vw); aspect-ratio:300/610; margin:0 auto; border-radius:40px; border:10px solid #111; overflow:hidden; position:relative; box-shadow:0 20px 40px rgba(0,0,0,.18); }
+  .screen { position:absolute; inset:0; display:flex; flex-direction:column; background:var(--p-bg); color:var(--p-text); font-size:12px; }
+  .sbar { height:24px; display:flex; justify-content:space-between; padding:4px 16px 0; font-size:10px; font-weight:600; }
+  .pbody { flex:1; overflow:hidden; padding:6px 12px; }
+  .phead { display:flex; align-items:center; gap:8px; margin-bottom:10px; }
+  .plogo { width:30px; height:30px; border-radius:9px; background:var(--p-primary) center/cover no-repeat; display:grid; place-items:center; color:var(--p-onprimary); font-weight:800; font-size:11px; flex:none; }
+  .phead small { color:var(--p-muted); font-size:9px; display:block; } .phead b { font-size:14px; }
+  .pcard { border-radius:14px; padding:12px; background:linear-gradient(135deg,var(--p-primary),var(--p-mix)); color:var(--p-onprimary); }
+  .pcard small { opacity:.75; font-size:9px; } .pcard .big { font-size:20px; font-weight:900; }
+  .pcard .stats { display:flex; justify-content:space-between; margin-top:8px; font-size:9px; } .pcard .stats b { display:block; font-size:10px; }
+  .psec { display:flex; justify-content:space-between; margin:10px 2px 6px; font-weight:700; } .psec span { color:var(--p-buy); font-size:9px; }
+  .pq { background:var(--p-surface); border:1px solid rgba(128,128,128,.15); border-radius:12px; padding:8px; margin-bottom:6px; }
+  .pq .top { display:flex; justify-content:space-between; align-items:center; } .pq .top small { color:var(--p-muted); font-size:9px; display:block; }
+  .pq .up { color:var(--p-buy); font-size:9px; font-weight:700; text-align:right; }
+  .pq .btns { display:flex; gap:6px; margin-top:6px; } .pq .btns div { flex:1; text-align:center; padding:5px; border-radius:7px; font-weight:800; font-size:9px; }
+  .pnav { height:52px; display:flex; justify-content:space-around; align-items:center; background:var(--p-surface); font-size:9px; color:var(--p-muted); font-weight:600; text-align:center; }
+  .pnav .on { color:var(--p-primary); }
+  .splash { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:10px; background:var(--p-splash); text-align:center; padding:20px; }
+  .splash .plogo { width:84px; height:84px; border-radius:24px; font-size:26px; } .splash b { color:var(--p-primary); font-size:17px; } .splash small { color:var(--p-muted); }
+  .home { position:absolute; inset:0; background:linear-gradient(160deg,#3a4a6b,#1d2333); display:grid; grid-template-columns:repeat(4,1fr); align-content:start; gap:14px 0; padding:40px 10px; }
+  .home .a { display:flex; flex-direction:column; align-items:center; gap:4px; color:#fff; font-size:9px; text-align:center; }
+  .home .ic { width:46px; height:46px; border-radius:50%; background:#ffffff30 center/cover; }
+  .home .ic.mine { box-shadow:0 0 0 2px #fff8; }
+
+  /* build */
+  .job { border:1px solid var(--line); border-radius:12px; padding:10px 12px; margin-bottom:8px; }
+  .job .top { display:flex; align-items:center; gap:8px; } .job .top b { flex:1; }
+  .badge { border-radius:10px; padding:2px 9px; font-size:12px; font-weight:700; white-space:nowrap; }
+  .b-queued,.b-waiting,.b-pending,.b-requested { background:#eef0f4; color:var(--muted); } .b-in_progress { background:#e8eefc; color:var(--accent); }
+  .b-success { background:#e8f7ee; color:var(--ok); } .b-failure,.b-cancelled,.b-timed_out { background:#fdecec; color:var(--err); }
+  .spin { display:inline-block; width:12px; height:12px; border:2px solid #c9cdd6; border-top-color:var(--accent); border-radius:50%; animation:spin .8s linear infinite; vertical-align:-1px; }
+  @keyframes spin { to { transform:rotate(360deg); } }
+  .opt { display:flex; gap:6px; margin-bottom:12px; } .opt label { flex:1; display:flex; align-items:center; justify-content:center; gap:6px; margin:0; padding:11px; border:1px solid var(--line); border-radius:10px; color:var(--text); font-size:14px; }
+
+  .modal { position:fixed; inset:0; background:#0009; display:grid; place-items:center; z-index:20; padding:16px; }
+  .modal > div { background:#fff; border-radius:16px; padding:20px; width:min(380px,100%); max-height:90vh; overflow:auto; }
+  #qr svg { width:220px; height:220px; display:block; margin:0 auto; }
+
+  /* desktop: edit + preview side by side */
+  @media (min-width:900px) {
+    main { display:grid; grid-template-columns:minmax(0,1fr) 360px; gap:16px; align-items:start; }
+    main > section { grid-column:1; } #tab-preview { grid-column:2; grid-row:1 / span 3; display:block !important; position:sticky; top:64px; }
+    .mini { display:none; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1 id="title">White-label Studio</h1>
+  <span class="pill" id="modePill">view only</span>
+  <button title="Settings" onclick="openSettings()">⚙</button>
+</header>
+
+<main>
+  <section id="tab-apps">
+    <div id="setupMsg"></div>
+    <div class="card">
+      <h2>Apps</h2>
+      <div id="apps"><div class="hint"><span class="spin"></span> Loading…</div></div>
+      <button class="btn block" id="newBtn" onclick="newApp()">+ New app</button>
+    </div>
+  </section>
+
+  <section id="tab-edit" hidden>
+    <div class="mini" id="mini"><div class="plogo pv-logo"></div><div class="t"><b class="pv-name"></b><small class="pv-tag"></small></div><div class="bs" id="miniBs"></div></div>
+    <div id="editMsg"></div>
+    <details class="card" open><summary>App identity</summary><div class="in">
+      <div class="f"><label>App name</label><input type="text" id="appName" maxlength="30"><div class="hint">Shown under the icon and on Play Store · max 30</div></div>
+      <div class="grid2">
+        <div class="f"><label>Short name</label><input type="text" id="shortName"></div>
+        <div class="f"><label>Client ID</label><input type="text" id="clientId" autocapitalize="off"></div>
+      </div>
+      <div class="f"><label>Tagline (splash)</label><input type="text" id="tagline"></div>
+      <div class="f"><label>Package name</label><input type="text" id="applicationId" autocapitalize="off"><div class="hint">e.g. com.acme.gold · cannot change after Play Store release</div></div>
+      <div class="grid2">
+        <div class="f"><label>Version name</label><input type="text" id="versionName"></div>
+        <div class="f"><label>Version code</label><div class="row"><input type="number" id="versionCode" min="1"><button class="btn small" onclick="bump()">+1</button></div></div>
+      </div>
+    </div></details>
+
+    <details class="card" open><summary>Logo</summary><div class="in">
+      <div class="drop" onclick="$('file').click()">
+        <img id="logoImg" alt="">
+        <div><b>Tap to choose a logo</b><div class="hint">Square PNG/JPG, 512px or more. Icon, splash and in-app logo are made from it.</div></div>
+      </div>
+      <input type="file" id="file" accept="image/*" hidden>
+      <label class="row" style="margin-top:10px;color:var(--text);font-weight:500"><input type="checkbox" id="fullBleed" onchange="renderImages()" style="width:20px;height:20px"> Image has its own background</label>
+    </div></details>
+
+    <details class="card" open><summary>Colours</summary><div class="in">
+      <div class="presets" id="presets"></div>
+      <div class="f"><label>Mode</label><select id="brightness"><option value="dark">Dark</option><option value="light">Light</option></select></div>
+      <div class="colors" id="colors"></div>
+    </div></details>
+
+    <details class="card"><summary>Features</summary><div class="in" id="features"></div></details>
+
+    <details class="card"><summary>Products &amp; tax</summary><div class="in">
+      <div class="grid2">
+        <div class="f"><label>Currency symbol</label><input type="text" id="currencySymbol"></div>
+        <div class="f"><label>Currency code</label><input type="text" id="currencyCode"></div>
+        <div class="f"><label>Tax label</label><input type="text" id="taxLabel"></div>
+        <div class="f"><label>Tax % on buy</label><input type="number" id="taxPercent" step="0.01"></div>
+      </div>
+      <div id="products"></div>
+      <button class="btn small" onclick="addProduct()">+ Add product</button>
+    </div></details>
+
+    <details class="card"><summary>Support &amp; AWS</summary><div class="in">
+      <div class="f"><label>Support phone</label><input type="text" id="supportPhone"></div>
+      <div class="f"><label>Support email</label><input type="email" id="supportEmail"></div>
+      <div class="f"><label>Website</label><input type="url" id="website"></div>
+      <div class="f"><label>AWS region</label><input type="text" id="region"></div>
+      <div class="f"><label>API base URL</label><input type="url" id="apiBaseUrl"></div>
+      <div class="f"><label>Cognito user pool</label><input type="text" id="cognitoUserPoolId"></div>
+      <div class="f"><label>Cognito app client</label><input type="text" id="cognitoAppClientId"></div>
+      <div class="f"><label>S3 bucket</label><input type="text" id="s3Bucket"></div>
+    </div></details>
+
+    <div class="grid2">
+      <button class="btn dark block" id="saveBtn" onclick="save()">Save</button>
+      <button class="btn primary block" onclick="saveAndBuild()">Save &amp; Build</button>
+    </div>
+  </section>
+
+  <section id="tab-preview" hidden>
+    <div class="card">
+      <div class="ptabs"><button data-p="app" class="on">App</button><button data-p="splash">Splash</button><button data-p="icon">Icon</button></div>
+      <div class="phone" id="phone">
+        <div class="screen" data-view="app">
+          <div class="sbar"><span>9:41</span><span>●●● 100%</span></div>
+          <div class="pbody">
+            <div class="phead"><div class="plogo pv-logo"></div><div style="flex:1"><small>Good evening</small><b class="pv-short"></b></div>🔔</div>
+            <div class="pcard"><small>Total Portfolio Value</small><div class="big"><span class="pv-sym"></span>6,42,180.50</div>
+              <div class="stats"><div>Wallet<b><span class="pv-sym"></span>1,25,400</b></div><div>Holdings<b><span class="pv-sym"></span>5,16,780</b></div><div>Invested<b><span class="pv-sym"></span>4,98,200</b></div></div></div>
+            <div class="psec">Live Rates <span>● LIVE</span></div>
+            <div id="pvQuotes"></div>
+          </div>
+          <div class="pnav"><div class="on">▣<br>Dashboard</div><div>⇅<br>Trade</div><div class="pv-rep">▤<br>Reports</div><div>◯<br>Account</div></div>
+        </div>
+        <div class="splash" data-view="splash" hidden><div class="plogo pv-logo"></div><b class="pv-name"></b><small class="pv-tag"></small></div>
+        <div class="home" data-view="icon" hidden id="home"></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="tab-build" hidden>
+    <div class="card">
+      <h2>Build Android apps</h2>
+      <div class="hint" style="margin-bottom:8px">Tick apps on the <b>Apps</b> tab. Builds run on GitHub (about 6–10 min) and the APK appears on the Apps tab with an <b>Install</b> button.</div>
+      <div id="buildSel" style="margin-bottom:12px"></div>
+      <div class="opt">
+        <label><input type="radio" name="kind" value="apk" checked> APK (install)</label>
+        <label><input type="radio" name="kind" value="aab"> AAB (Play)</label>
+      </div>
+      <button class="btn primary block" id="buildBtn" onclick="startBuild()">Build</button>
+      <div id="buildMsg"></div>
+    </div>
+    <div class="card"><h2>Recent builds</h2><div id="runs"><div class="hint">No builds yet</div></div></div>
+  </section>
+</main>
+
+<nav class="tabs">
+  <button data-tab="apps" class="on"><b>▦</b>Apps</button>
+  <button data-tab="edit"><b>✎</b>Edit<span class="dot" id="dirtyDot" hidden></span></button>
+  <button data-tab="preview"><b>▯</b>Preview</button>
+  <button data-tab="build"><b>⚙</b>Build<span id="buildDot"></span></button>
+</nav>
+
+<div class="modal" id="settings" hidden>
+  <div>
+    <h3 style="margin-top:0">GitHub connection</h3>
+    <div class="f"><label>Owner (user or org)</label><input type="text" id="sOwner" autocapitalize="off"></div>
+    <div class="f"><label>Repository</label><input type="text" id="sRepo" autocapitalize="off"></div>
+    <div class="f"><label>Access token (only for editing &amp; building)</label><input type="password" id="sToken" autocomplete="off" placeholder="github_pat_…"></div>
+    <div class="hint" style="margin-bottom:12px">Create at GitHub → Settings → Developer settings → <b>Fine-grained tokens</b>: only this repository, permissions <b>Contents: Read and write</b> and <b>Actions: Read and write</b>. Stored only in this browser. Leave empty for view-only (manager).</div>
+    <div class="grid2"><button class="btn" onclick="$('settings').hidden=true">Cancel</button><button class="btn primary" onclick="saveSettings()">Connect</button></div>
+    <button class="btn small block" style="margin-top:10px" onclick="forgetToken()">Remove token from this device</button>
+  </div>
+</div>
+
+<div class="modal" id="installModal" hidden onclick="if(event.target===this)this.hidden=true">
+  <div style="text-align:center">
+    <h3 style="margin:0 0 4px" id="instTitle"></h3>
+    <div class="hint" id="instMeta" style="margin-bottom:12px"></div>
+    <a class="btn green block" id="instLink" href="#">⬇ Download &amp; install</a>
+    <div class="hint" style="margin:14px 0 8px">Or scan on another phone:</div>
+    <div id="qr"></div>
+    <div class="hint" style="text-align:left;margin-top:12px">After download tap the file → allow "Install unknown apps" for the browser if asked → Install. A new build installs over the old one.</div>
+    <button class="btn block" style="margin-top:12px" onclick="$('installModal').hidden=true">Close</button>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const COLOR_KEYS = [['primary','Primary'],['onPrimary','On primary'],['secondary','Secondary'],['background','Background'],['surface','Card'],['surfaceAlt','Input / chip'],['text','Text'],['textMuted','Muted text'],['buy','Buy'],['sell','Sell'],['splashBackground','Splash bg']];
+const PRESETS = {
+  'Gold Dark':    {brightness:'dark', primary:'#D4AF37',onPrimary:'#1A1405',secondary:'#F3D77B',background:'#0D0E12',surface:'#171920',surfaceAlt:'#20232C',text:'#F4F1E8',textMuted:'#8D909A',buy:'#22C55E',sell:'#EF4444',splashBackground:'#0D0E12'},
+  'Teal Light':   {brightness:'light',primary:'#0F766E',onPrimary:'#FFFFFF',secondary:'#5EEAD4',background:'#F4F7F7',surface:'#FFFFFF',surfaceAlt:'#E6EEEE',text:'#0F1F1E',textMuted:'#62726F',buy:'#15803D',sell:'#DC2626',splashBackground:'#0F766E'},
+  'Royal Purple': {brightness:'dark', primary:'#E0B252',onPrimary:'#2A1036',secondary:'#B794F4',background:'#1B0F24',surface:'#26163A',surfaceAlt:'#331E4A',text:'#F5EEFF',textMuted:'#A493B8',buy:'#34D399',sell:'#FB7185',splashBackground:'#1B0F24'},
+  'Navy Silver':  {brightness:'dark', primary:'#C0C7D2',onPrimary:'#0B1530',secondary:'#7FA6E8',background:'#0B1530',surface:'#13204A',surfaceAlt:'#1B2B5C',text:'#EEF2FA',textMuted:'#8E9AB8',buy:'#4ADE80',sell:'#F87171',splashBackground:'#0B1530'},
+  'Emerald Light':{brightness:'light',primary:'#047857',onPrimary:'#FFFFFF',secondary:'#D4AF37',background:'#F6F8F5',surface:'#FFFFFF',surfaceAlt:'#E7EFE9',text:'#10201A',textMuted:'#5F7068',buy:'#047857',sell:'#B91C1C',splashBackground:'#047857'},
+  'Ruby Gold':    {brightness:'light',primary:'#9F1239',onPrimary:'#FFFFFF',secondary:'#D4AF37',background:'#FBF7F5',surface:'#FFFFFF',surfaceAlt:'#F3E8E6',text:'#2A1215',textMuted:'#7C6466',buy:'#15803D',sell:'#BE123C',splashBackground:'#9F1239'},
+};
+const FEATURES = [['sell','Sell orders'],['limitOrders','Limit orders'],['reports','Reports tab']];
+const WORKFLOW = 'build-apps.yml';
+
+// ---------------------------------------------------------------- settings
+function guessRepo() {
+  const m = location.hostname.match(/^([^.]+)\.github\.io$/);
+  return m ? {owner: m[1], repo: location.pathname.split('/').filter(Boolean)[0] || ''} : {owner:'', repo:''};
+}
+let S = Object.assign({owner:'', repo:'', token:'', branch:''}, guessRepo(), JSON.parse(localStorage.getItem('wl_gh') || '{}'));
+const canEdit = () => !!S.token;
+function openSettings() { $('sOwner').value = S.owner; $('sRepo').value = S.repo; $('sToken').value = S.token; $('settings').hidden = false; }
+function saveSettings() {
+  S.owner = $('sOwner').value.trim(); S.repo = $('sRepo').value.trim(); S.token = $('sToken').value.trim(); S.branch = '';
+  localStorage.setItem('wl_gh', JSON.stringify({owner:S.owner, repo:S.repo, token:S.token}));
+  $('settings').hidden = true; boot();
+}
+function forgetToken() { S.token = ''; $('sToken').value = ''; saveSettings(); }
+
+// ---------------------------------------------------------------- GitHub API
+async function gh(path, opts = {}) {
+  const headers = {'Accept':'application/vnd.github+json', 'X-GitHub-Api-Version':'2022-11-28'};
+  if (S.token) headers.Authorization = 'Bearer ' + S.token;
+  if (opts.body) headers['Content-Type'] = 'application/json';
+  const r = await fetch('https://api.github.com' + path, {...opts, headers, cache:'no-store'});
+  if (r.status === 204) return null;
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) {
+    let m = j.message || ('HTTP ' + r.status);
+    if (r.status === 401) m = 'Token is invalid or expired. Open ⚙ Settings.';
+    if (r.status === 403 && /rate limit/i.test(m)) m = 'GitHub rate limit reached (view-only mode allows 60 requests/hour). Add a token in ⚙ Settings or wait a bit.';
+    if (r.status === 404 && S.token) m += ' (check owner/repo, and that the token can access this repository)';
+    throw new Error(m);
+  }
+  return j;
+}
+const R = p => `/repos/${S.owner}/${S.repo}${p}`;
+const b64ToText = b => new TextDecoder().decode(Uint8Array.from(atob(b.replace(/\n/g, '')), c => c.charCodeAt(0)));
+async function readFile(path) {
+  try { return await gh(R(`/contents/${path}?ref=${S.branch}`)); } catch (e) { if (/Not Found/.test(e.message)) return null; throw e; }
+}
+
+// ---------------------------------------------------------------- state
+let apps = [];             // [{id, cfg, logo}]
+let releases = {};         // id -> {apk:{url,size,updated}, aab:{...}}
+let selected = new Set(JSON.parse(localStorage.getItem('wl_sel') || '["goldline","silverleaf"]'));
+let cur = null;            // {id, cfg, logo, isNew}
+let images = {};           // new images to commit (data URLs)
+let srcImg = null, dirty = false;
+
+async function boot() {
+  $('title').textContent = S.repo ? S.repo : 'White-label Studio';
+  $('modePill').textContent = canEdit() ? 'editor' : 'view only';
+  $('newBtn').hidden = !canEdit();
+  $('setupMsg').innerHTML = '';
+  if (!S.owner || !S.repo) {
+    $('setupMsg').innerHTML = `<div class="msg info">Connect your GitHub repository to start. <button class="btn small" onclick="openSettings()">Open settings</button></div>`;
+    $('apps').innerHTML = ''; return;
+  }
+  try {
+    const repo = await gh(R(''));
+    S.branch = repo.default_branch;
+    if (!canEdit()) $('setupMsg').innerHTML = `<div class="msg info">View-only: you can preview and install apps. Add a token in ⚙ to edit and build.</div>`;
+    await Promise.all([loadApps(), loadReleases()]);
+    renderApps();
+    if (!cur && apps.length) openApp(apps[0].id, false);
+    loadRuns();
+  } catch (e) {
+    $('apps').innerHTML = `<div class="msg err">${esc(e.message)}</div>`;
+  }
+}
+async function loadApps() {
+  const dir = await gh(R(`/contents/clients?ref=${S.branch}`));
+  const ids = dir.filter(d => d.type === 'dir' && !d.name.startsWith('_')).map(d => d.name).sort();
+  apps = await Promise.all(ids.map(async id => {
+    const [c, l] = await Promise.all([readFile(`clients/${id}/config.json`), readFile(`clients/${id}/logo.png`)]);
+    return {id, cfg: c ? JSON.parse(b64ToText(c.content)) : null, logo: l ? 'data:image/png;base64,' + l.content.replace(/\n/g, '') : null};
+  }));
+}
+async function loadReleases() {
+  releases = {};
+  const list = await gh(R('/releases?per_page=100'));
+  for (const r of list) {
+    if (!r.tag_name.startsWith('app-')) continue;
+    const id = r.tag_name.slice(4), out = {};
+    for (const a of r.assets) {
+      if (a.name === `${id}.apk`) out.apk = {url: a.browser_download_url, size: a.size, updated: a.updated_at};
+      if (a.name === `${id}.aab`) out.aab = {url: a.browser_download_url, size: a.size, updated: a.updated_at};
+    }
+    releases[id] = out;
+  }
+}
+function ago(t) {
+  const s = (Date.now() - new Date(t)) / 1000;
+  return s < 90 ? 'just now' : s < 3600 ? Math.round(s / 60) + ' min ago' : s < 86400 ? Math.round(s / 3600) + ' h ago' : Math.round(s / 86400) + ' d ago';
+}
+function renderApps() {
+  $('apps').innerHTML = apps.map(a => {
+    const c = a.cfg || {}, rel = releases[a.id] || {}, t = c.theme || {};
+    const icon = a.logo ? `<img src="${a.logo}" style="background:${t.primary}">` : `<div class="ph" style="background:${t.primary};color:${t.onPrimary}">${esc((c.shortName || a.id).slice(0,2).toUpperCase())}</div>`;
+    return `<div class="app ${cur?.id === a.id ? 'cur' : ''}">
+      ${canEdit() ? `<input type="checkbox" ${selected.has(a.id) ? 'checked' : ''} onchange="toggleSel('${a.id}', this.checked)" aria-label="Select for build">` : ''}
+      ${icon}
+      <div class="info"><b>${esc(c.appName || a.id)}</b><small>${esc(c.android?.applicationId || '')} · v${esc(c.android?.versionName || '?')}</small>
+        <small>${rel.apk ? `APK ${ago(rel.apk.updated)}` : 'Not built yet'}</small>
+        <div class="acts">
+          <button class="btn small" onclick="openApp('${a.id}')">${canEdit() ? '✎ Edit' : '👁 Preview'}</button>
+          ${rel.apk ? `<button class="btn small green" onclick="install('${a.id}')">📲 Install</button>` : ''}
+        </div></div></div>`;
+  }).join('') || '<div class="hint">No apps yet</div>';
+  renderBuildSel();
+}
+function toggleSel(id, on) { on ? selected.add(id) : selected.delete(id); localStorage.setItem('wl_sel', JSON.stringify([...selected])); renderBuildSel(); }
+
+// ---------------------------------------------------------------- open / new
+function openApp(id, switchTab = true) {
+  if (dirty && cur && cur.id !== id && !confirm('Discard unsaved changes?')) return;
+  const a = apps.find(x => x.id === id);
+  if (!a?.cfg) return;
+  cur = {id, cfg: structuredClone(a.cfg), logo: a.logo, isNew: false};
+  images = {}; srcImg = null; setDirty(false); fillForm();
+  renderApps(); if (switchTab) showTab(canEdit() ? 'edit' : 'preview');
+}
+async function newApp() {
+  if (dirty && !confirm('Discard unsaved changes?')) return;
+  const t = await readFile('clients/_template/config.json');
+  const c = JSON.parse(b64ToText(t.content));
+  Object.assign(c, {clientId:'', appName:'', shortName:'', tagline:''});
+  c.android = {applicationId:'', versionName:'1.0.0', versionCode:1}; c.ios = {bundleId:''};
+  c.branding = {supportPhone:'', supportEmail:'', website:''};
+  for (const k of ['apiBaseUrl','cognitoUserPoolId','cognitoAppClientId','s3Bucket','remoteConfigUrl']) c.aws[k] = '';
+  cur = {id:'', cfg:c, logo:null, isNew:true}; images = {}; srcImg = null; setDirty(false);
+  fillForm(); showTab('edit'); $('appName').focus();
+}
+
+// ---------------------------------------------------------------- form
+const F = {
+  appName:['appName'], shortName:['shortName'], clientId:['clientId'], tagline:['tagline'],
+  applicationId:['android','applicationId'], versionName:['android','versionName'], versionCode:['android','versionCode'],
+  brightness:['theme','brightness'], currencySymbol:['market','currencySymbol'], currencyCode:['market','currencyCode'],
+  taxLabel:['market','taxLabel'], taxPercent:['market','taxPercent'],
+  supportPhone:['branding','supportPhone'], supportEmail:['branding','supportEmail'], website:['branding','website'],
+  region:['aws','region'], apiBaseUrl:['aws','apiBaseUrl'], cognitoUserPoolId:['aws','cognitoUserPoolId'],
+  cognitoAppClientId:['aws','cognitoAppClientId'], s3Bucket:['aws','s3Bucket'],
+};
+const getP = (o, p) => p.reduce((a, k) => a?.[k], o);
+const setP = (o, p, v) => { let a = o; p.slice(0, -1).forEach(k => a = a[k] ??= {}); a[p.at(-1)] = v; };
+let touched = {};
+function fillForm() {
+  const c = cur.cfg; touched = {};
+  for (const [id, p] of Object.entries(F)) $(id).value = getP(c, p) ?? '';
+  $('clientId').readOnly = !cur.isNew;
+  document.querySelectorAll('#tab-edit input, #tab-edit select, #tab-edit button').forEach(e => { if (!['fullBleed'].includes(e.id)) e.disabled = !canEdit(); });
+  $('editMsg').innerHTML = canEdit() ? '' : '<div class="msg info">View-only. Add a token in ⚙ to change apps.</div>';
+  renderColors(); renderFeatures(); renderProducts(); renderImages();
+}
+function collect() {
+  const c = structuredClone(cur.cfg);
+  for (const [id, p] of Object.entries(F)) {
+    let v = $(id).value.trim();
+    if (id === 'versionCode') v = parseInt(v || '0', 10);
+    if (id === 'taxPercent') v = parseFloat(v || '0');
+    setP(c, p, v);
+  }
+  c.ios = {bundleId: c.android.applicationId};
+  if (!c.shortName) c.shortName = (c.appName || '').split(' ')[0];
+  c.market.products = [...document.querySelectorAll('#products .prod')].map(d => {
+    const v = k => d.querySelector(`[data-k=${k}]`).value.trim();
+    return {code:v('code'), name:v('name'), purity:v('purity'), unit:v('unit') || 'g', basePrice:+v('basePrice'), minQty:+v('minQty') || 1, step:+v('step') || 1};
+  }).filter(p => p.code && p.name && p.basePrice > 0);
+  c.features = {}; FEATURES.forEach(([k]) => c.features[k] = $('f_' + k).checked);
+  return c;
+}
+function setDirty(d) { dirty = d; $('dirtyDot').hidden = !d; }
+document.addEventListener('input', e => {
+  if (!e.target.closest('#tab-edit')) return;
+  if (cur?.isNew && e.target.id === 'appName') {
+    const w = e.target.value.toLowerCase().replace(/[^a-z0-9 ]/g, '').trim().split(/\s+/).filter(Boolean);
+    if (!touched.clientId) $('clientId').value = w.join('').slice(0, 30);
+    if (!touched.applicationId && w.length) $('applicationId').value = 'com.' + w[0].replace(/^\d+/, 'x') + '.' + (w.slice(1).join('') || 'app');
+    if (!touched.shortName) $('shortName').value = e.target.value.split(' ')[0];
+  } else if (e.target.id) touched[e.target.id] = true;
+  cur.cfg = collect(); setDirty(true); preview();
+});
+
+function renderColors() {
+  $('presets').innerHTML = Object.entries(PRESETS).map(([n, p]) => `<button class="preset" data-p="${n}" ${canEdit() ? '' : 'disabled'}><i style="background:${p.primary}"></i><i style="background:${p.background}"></i>${n}</button>`).join('');
+  $('presets').querySelectorAll('button').forEach(b => b.onclick = () => {
+    const p = PRESETS[b.dataset.p]; Object.assign(cur.cfg.theme, p); $('brightness').value = p.brightness;
+    renderColors(); renderImages(); setDirty(true);
+  });
+  $('colors').innerHTML = COLOR_KEYS.map(([k, n]) => {
+    const v = cur.cfg.theme[k] || '#888888';
+    return `<div class="color"><input type="color" data-c="${k}" value="${v.slice(0, 7)}" ${canEdit() ? '' : 'disabled'}><div><label>${n}</label><input type="text" data-h="${k}" value="${v.toUpperCase()}" ${canEdit() ? '' : 'disabled'}></div></div>`;
+  }).join('');
+  $('colors').querySelectorAll('[data-c]').forEach(i => i.oninput = e => {
+    e.stopPropagation(); cur.cfg.theme[i.dataset.c] = i.value.toUpperCase();
+    $('colors').querySelector(`[data-h=${i.dataset.c}]`).value = i.value.toUpperCase();
+    if (i.dataset.c === 'primary') renderImages(); setDirty(true); preview();
+  });
+  $('colors').querySelectorAll('[data-h]').forEach(i => { i.oninput = e => e.stopPropagation(); i.onchange = () => {
+    let v = i.value.trim(); if (!v.startsWith('#')) v = '#' + v;
+    if (!/^#[0-9a-f]{6}$/i.test(v)) { i.value = cur.cfg.theme[i.dataset.h]; return; }
+    cur.cfg.theme[i.dataset.h] = v.toUpperCase(); $('colors').querySelector(`[data-c=${i.dataset.h}]`).value = v;
+    if (i.dataset.h === 'primary') renderImages(); setDirty(true); preview();
+  }; });
+}
+function renderFeatures() {
+  $('features').innerHTML = FEATURES.map(([k, n]) => `<label class="toggle">${n}<input type="checkbox" id="f_${k}" ${cur.cfg.features?.[k] !== false ? 'checked' : ''} ${canEdit() ? '' : 'disabled'}></label>`).join('');
+  FEATURES.forEach(([k]) => $('f_' + k).onchange = () => { cur.cfg = collect(); setDirty(true); preview(); });
+}
+function prodHtml(p = {}) {
+  const i = (k, l, t = 'text') => `<div class="f"><label>${l}</label><input type="${t}" data-k="${k}" value="${esc(p[k] ?? '')}" ${t === 'number' ? 'step="any" inputmode="decimal"' : ''} ${canEdit() ? '' : 'disabled'}></div>`;
+  return `<div class="prod"><div class="grid2">${i('name','Name')}${i('code','Code')}${i('purity','Purity')}${i('unit','Unit')}${i('basePrice','Base price','number')}${i('minQty','Min qty','number')}${i('step','Step','number')}
+    <div class="f"><label>&nbsp;</label><button class="btn small block" onclick="this.closest('.prod').remove();cur.cfg=collect();setDirty(true);preview()" ${canEdit() ? '' : 'disabled'}>Remove</button></div></div></div>`;
+}
+function renderProducts() { $('products').innerHTML = cur.cfg.market.products.map(prodHtml).join(''); }
+function addProduct() { $('products').insertAdjacentHTML('beforeend', prodHtml({unit:'g', minQty:1, step:1})); }
+function bump() { $('versionCode').value = (parseInt($('versionCode').value || '0', 10) + 1); cur.cfg = collect(); setDirty(true); }
+
+// ---------------------------------------------------------------- logo
+$('file').onchange = e => {
+  const f = e.target.files[0]; if (!f) return;
+  const img = new Image();
+  img.onload = () => {
+    if (Math.min(img.width, img.height) < 256) return alert('Logo is too small: use at least 512×512.');
+    srcImg = img; renderImages(); setDirty(true);
+  };
+  img.src = URL.createObjectURL(f);
+};
+function draw(size, {bg = null, scale = 1, cover = false} = {}) {
+  const c = document.createElement('canvas'); c.width = c.height = size;
+  const x = c.getContext('2d');
+  if (bg) { x.fillStyle = bg; x.fillRect(0, 0, size, size); }
+  const box = size * scale, r = srcImg.width / srcImg.height;
+  let w = box, h = box;
+  if (cover) { if (r > 1) w = box * r; else h = box / r; } else { if (r > 1) h = box / r; else w = box * r; }
+  x.imageSmoothingQuality = 'high';
+  x.drawImage(srcImg, (size - w) / 2, (size - h) / 2, w, h);
+  return c.toDataURL('image/png');
+}
+function renderImages() {
+  if (srcImg) {
+    const full = $('fullBleed').checked, primary = cur.cfg.theme.primary;
+    images = {
+      'logo.png': draw(512, full ? {cover:true} : {}),
+      'icon.png': draw(1024, full ? {cover:true} : {bg:primary, scale:0.7}),
+      'icon_foreground.png': draw(1024, full ? {cover:true} : {scale:0.56}),
+    };
+  }
+  const shown = images['logo.png'] || cur.logo;
+  $('logoImg').src = shown || ''; $('logoImg').style.visibility = shown ? 'visible' : 'hidden';
+  preview();
+}
+
+// ---------------------------------------------------------------- preview
+function mix(a, b, t) {
+  const p = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)); const [x, y] = [p(a), p(b)];
+  return '#' + x.map((v, i) => Math.round(v + (y[i] - v) * t).toString(16).padStart(2, '0')).join('');
+}
+function preview() {
+  if (!cur) return;
+  const c = cur.cfg, t = c.theme, root = document.documentElement.style;
+  const v = {bg:t.background, text:t.text, primary:t.primary, onprimary:t.onPrimary, surface:t.surface, muted:t.textMuted, buy:t.buy, sell:t.sell, splash:t.splashBackground || t.background, mix:mix(t.primary, t.secondary || t.primary, .55)};
+  for (const [k, val] of Object.entries(v)) root.setProperty('--p-' + k, val);
+  const logo = images['logo.png'] || cur.logo;
+  document.querySelectorAll('.pv-logo').forEach(e => { e.style.backgroundImage = logo ? `url(${logo})` : ''; e.textContent = logo ? '' : (c.shortName || c.appName || '?').slice(0, 2).toUpperCase(); });
+  document.querySelectorAll('.pv-short').forEach(e => e.textContent = c.shortName || 'Short name');
+  document.querySelectorAll('.pv-name').forEach(e => e.textContent = c.appName || 'App name');
+  document.querySelectorAll('.pv-tag').forEach(e => e.textContent = c.tagline || '');
+  document.querySelectorAll('.pv-sym').forEach(e => e.textContent = c.market.currencySymbol || '');
+  document.querySelectorAll('.pv-rep').forEach(e => e.hidden = c.features?.reports === false);
+  const mini = $('mini'); mini.style.background = `linear-gradient(135deg, ${t.primary}, ${v.mix})`; mini.style.color = t.onPrimary;
+  $('miniBs').innerHTML = `<span style="background:${t.buy};color:#fff">BUY</span>${c.features?.sell !== false ? `<span style="background:${t.sell};color:#fff">SELL</span>` : ''}`;
+  const sym = c.market.currencySymbol || '';
+  $('pvQuotes').innerHTML = c.market.products.slice(0, 3).map(p => `
+    <div class="pq"><div class="top"><div><b>${esc(p.name)}</b><small>per ${esc(p.unit)} · ${esc(p.purity)}</small></div>
+      <div class="up"><b style="color:${t.text};font-size:11px">${esc(sym)}${Number(p.basePrice).toLocaleString('en-IN', {minimumFractionDigits:2})}</b><br>▲ +0.42%</div></div>
+      <div class="btns"><div style="background:${t.buy}22;color:${t.buy}">BUY</div>${c.features?.sell !== false ? `<div style="background:${t.sell}22;color:${t.sell}">SELL</div>` : ''}</div></div>`).join('');
+  const icon = images['icon.png'];
+  const others = ['#4285F4','#34A853','#EA4335','#FBBC05','#9C27B0','#00ACC1','#FF7043'];
+  let h = '';
+  for (let i = 0; i < 12; i++) {
+    if (i === 5) h += `<div class="a"><div class="ic mine" style="${icon ? `background-image:url(${icon})` : logo ? `background:${t.primary} url(${logo}) center/70% no-repeat` : `background:${t.primary}`}"></div>${esc((c.appName || 'App').slice(0, 14))}</div>`;
+    else h += `<div class="a"><div class="ic" style="background:${others[i % 7]}55"></div>App</div>`;
+  }
+  $('home').innerHTML = h;
+}
+document.querySelectorAll('.ptabs button').forEach(b => b.onclick = () => {
+  document.querySelectorAll('.ptabs button').forEach(x => x.classList.toggle('on', x === b));
+  document.querySelectorAll('[data-view]').forEach(v => v.hidden = v.dataset.view !== b.dataset.p);
+});
+
+// ---------------------------------------------------------------- validate + save (one commit)
+function validate(c, id) {
+  const e = [];
+  if (!/^[a-z][a-z0-9_]{1,40}$/.test(id || '')) e.push('Client ID: lowercase letters, digits or _ (e.g. acmegold)');
+  if (!c.appName || c.appName.length > 30) e.push('App name: required, max 30 characters');
+  if (!/^[a-zA-Z][a-zA-Z0-9_]*(\.[a-zA-Z][a-zA-Z0-9_]*)+$/.test(c.android.applicationId || '')) e.push('Package name must look like com.company.app');
+  if (!c.android.versionName) e.push('Version name is required');
+  if (!(c.android.versionCode > 0)) e.push('Version code must be a positive number');
+  for (const k of ['primary','onPrimary','background','surface','text','buy','sell']) if (!/^#[0-9a-fA-F]{6}$/.test(c.theme[k] || '')) e.push(`Colour ${k} must be #RRGGBB`);
+  if (!c.market.products.length) e.push('Add at least one product');
+  if (!/^https:\/\//.test(c.aws.apiBaseUrl || '')) e.push('AWS API base URL must start with https://');
+  if (!c.aws.region) e.push('AWS region is required');
+  const dup = apps.find(a => a.id !== id && a.cfg?.android?.applicationId === c.android.applicationId);
+  if (dup) e.push(`Package ${c.android.applicationId} is already used by ${dup.id}`);
+  if (cur.isNew && apps.some(a => a.id === id)) e.push(`Client ID "${id}" already exists`);
+  return e;
+}
+async function save() {
+  if (!canEdit()) return false;
+  const c = collect(), id = cur.isNew ? $('clientId').value.trim() : cur.id;
+  c.clientId = id;
+  const errs = validate(c, id);
+  if (errs.length) { $('editMsg').innerHTML = `<div class="msg err">${errs.map(esc).join('\n')}</div>`; $('editMsg').scrollIntoView({behavior:'smooth'}); return false; }
+  if (!dirty && !cur.isNew) return true;
+  $('saveBtn').disabled = true; $('editMsg').innerHTML = '<div class="msg info"><span class="spin"></span> Saving to GitHub…</div>';
+  try {
+    const files = [{path:`clients/${id}/config.json`, content: JSON.stringify(c, null, 2) + '\n', encoding:'utf-8'}];
+    for (const [name, data] of Object.entries(images)) files.push({path:`clients/${id}/${name}`, content:data.split(',')[1], encoding:'base64'});
+    await commit(files, `${cur.isNew ? 'Add' : 'Update'} ${id} from Studio`);
+    const entry = {id, cfg:c, logo: images['logo.png'] || cur.logo};
+    const i = apps.findIndex(a => a.id === id); if (i >= 0) apps[i] = entry; else apps.push(entry);
+    apps.sort((a, b) => a.id.localeCompare(b.id));
+    cur = {...entry, cfg: structuredClone(c), isNew:false}; images = {}; srcImg = null;
+    $('clientId').readOnly = true; setDirty(false); renderApps();
+    $('editMsg').innerHTML = `<div class="msg ok">Saved ✓</div>`;
+    return true;
+  } catch (e) {
+    $('editMsg').innerHTML = `<div class="msg err">Save failed: ${esc(e.message)}</div>`; return false;
+  } finally { $('saveBtn').disabled = false; }
+}
+async function commit(files, message) {
+  const ref = await gh(R(`/git/ref/heads/${S.branch}`));
+  const base = await gh(R(`/git/commits/${ref.object.sha}`));
+  const tree = await Promise.all(files.map(async f => {
+    const blob = await gh(R('/git/blobs'), {method:'POST', body: JSON.stringify({content:f.content, encoding:f.encoding})});
+    return {path:f.path, mode:'100644', type:'blob', sha:blob.sha};
+  }));
+  const t = await gh(R('/git/trees'), {method:'POST', body: JSON.stringify({base_tree: base.tree.sha, tree})});
+  const c = await gh(R('/git/commits'), {method:'POST', body: JSON.stringify({message, tree:t.sha, parents:[ref.object.sha]})});
+  await gh(R(`/git/refs/heads/${S.branch}`), {method:'PATCH', body: JSON.stringify({sha:c.sha})});
+}
+async function saveAndBuild() {
+  if (!await save()) return;
+  selected.add(cur.id); localStorage.setItem('wl_sel', JSON.stringify([...selected]));
+  renderApps(); showTab('build'); startBuild([cur.id]);
+}
+
+// ---------------------------------------------------------------- build (GitHub Actions)
+function renderBuildSel() {
+  const ids = [...selected].filter(id => apps.some(a => a.id === id));
+  $('buildSel').innerHTML = ids.length ? ids.map(id => `<span class="badge b-queued" style="margin-right:6px">${esc(id)}</span>`).join('') : '<div class="hint">No apps ticked</div>';
+  $('buildBtn').textContent = ids.length > 1 ? `Build ${ids.length} apps` : 'Build';
+  $('buildBtn').disabled = !canEdit() || !ids.length;
+}
+async function startBuild(only) {
+  if (!canEdit()) return;
+  if (dirty && !only && !confirm('You have unsaved changes on the Edit tab. Build the last saved version?')) return;
+  const ids = only || [...selected].filter(id => apps.some(a => a.id === id));
+  const kind = document.querySelector('input[name=kind]:checked').value;
+  const rid = 'r' + Date.now().toString(36);
+  $('buildMsg').innerHTML = '<div class="msg info"><span class="spin"></span> Starting build on GitHub…</div>';
+  try {
+    await gh(R(`/actions/workflows/${WORKFLOW}/dispatches`), {method:'POST', body: JSON.stringify({ref:S.branch, inputs:{clients:ids.join(','), kind, request_id:rid}})});
+    const pending = JSON.parse(localStorage.getItem('wl_pending') || '[]');
+    pending.push({rid, ids, kind, at:Date.now()}); localStorage.setItem('wl_pending', JSON.stringify(pending));
+    $('buildMsg').innerHTML = `<div class="msg ok">Build started for ${ids.map(esc).join(', ')}. Usually 6–10 minutes. You can leave this page open.</div>`;
+    setTimeout(loadRuns, 4000);
+  } catch (e) {
+    $('buildMsg').innerHTML = `<div class="msg err">Could not start build: ${esc(e.message)}${/Not Found/.test(e.message) ? '\n(Is .github/workflows/build-apps.yml pushed, and does the token have Actions: Read and write?)' : ''}</div>`;
+  }
+}
+let runsTimer = null;
+async function loadRuns() {
+  clearTimeout(runsTimer);
+  if (!S.owner || !S.repo) return;
+  let active = false;
+  try {
+    const r = await gh(R(`/actions/workflows/${WORKFLOW}/runs?per_page=8`));
+    const runs = r.workflow_runs || [];
+    const pending = JSON.parse(localStorage.getItem('wl_pending') || '[]').filter(p => Date.now() - p.at < 3600e3 && !runs.some(x => x.display_title.includes(p.rid)));
+    localStorage.setItem('wl_pending', JSON.stringify(pending));
+    const html = [];
+    for (const p of pending) { active = true; html.push(`<div class="job"><div class="top"><b>${p.ids.map(esc).join(', ')}</b><span class="badge b-queued"><span class="spin"></span> starting</span></div></div>`); }
+    for (const run of runs) {
+      const running = run.status !== 'completed';
+      let jobsHtml = '';
+      if (running || Date.now() - new Date(run.updated_at) < 3600e3) {
+        const j = await gh(R(`/actions/runs/${run.id}/jobs`));
+        jobsHtml = j.jobs.filter(x => x.name.startsWith('build')).map(x => {
+          const st = x.status === 'completed' ? x.conclusion : x.status;
+          const step = x.steps?.find(s => s.status === 'in_progress')?.name;
+          const id = (x.name.match(/\((.+)\)/) || [])[1];
+          const rel = releases[id]?.apk;
+          return `<div class="row" style="margin-top:6px;font-size:13px"><span style="flex:1">${esc(id || x.name)}${step ? ` · <span class="hint">${esc(step)}</span>` : ''}</span>
+            <span class="badge b-${st}">${st === 'in_progress' ? '<span class="spin"></span> building' : esc(st)}</span>
+            ${st === 'success' && rel ? `<button class="btn small green" onclick="install('${id}')">📲</button>` : ''}</div>`;
+        }).join('');
+      }
+      if (running) active = true;
+      const st = running ? run.status : run.conclusion;
+      const mins = Math.round(((running ? Date.now() : new Date(run.updated_at)) - new Date(run.run_started_at || run.created_at)) / 60000);
+      html.push(`<div class="job"><div class="top"><b>${esc(run.display_title.replace(/\s*r[a-z0-9]+$/, ''))}</b><span class="badge b-${st}">${esc(st)}</span></div>
+        <div class="hint">${ago(run.created_at)} · ${mins} min · <a href="${run.html_url}" target="_blank" rel="noopener">log</a></div>${jobsHtml}</div>`);
+    }
+    $('runs').innerHTML = html.join('') || '<div class="hint">No builds yet</div>';
+    $('buildDot').innerHTML = active ? ' <span class="spin"></span>' : '';
+    if (!active && runs[0] && runs[0].status === 'completed') { await loadReleases(); renderApps(); }
+  } catch (e) {
+    $('runs').innerHTML = `<div class="msg err">${esc(e.message)}</div>`;
+  }
+  // Poll fast while something is building; slowly otherwise (keeps view-only under the rate limit).
+  runsTimer = setTimeout(async () => { if (active) await loadReleases().catch(() => {}); loadRuns(); }, active ? (canEdit() ? 10000 : 30000) : 120000);
+}
+
+// ---------------------------------------------------------------- install
+function install(id) {
+  const a = apps.find(x => x.id === id), rel = releases[id]?.apk;
+  if (!rel) return;
+  $('instTitle').textContent = a?.cfg?.appName || id;
+  $('instMeta').textContent = `${a?.cfg?.android?.applicationId || ''} · ${(rel.size / 1048576).toFixed(1)} MB · built ${ago(rel.updated)}`;
+  $('instLink').href = rel.url;
+  try { const q = qrcode(0, 'M'); q.addData(rel.url); q.make(); $('qr').innerHTML = q.createSvgTag({cellSize:5, margin:2, scalable:true}); }
+  catch (_) { $('qr').innerHTML = `<div class="hint">${esc(rel.url)}</div>`; }
+  $('installModal').hidden = false;
+}
+
+// ---------------------------------------------------------------- tabs
+function showTab(t) {
+  document.querySelectorAll('nav.tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
+  document.querySelectorAll('main > section').forEach(s => s.hidden = s.id !== 'tab-' + t);
+  window.scrollTo(0, 0);
+  if (t === 'build') loadRuns();
+}
+document.querySelectorAll('nav.tabs button').forEach(b => b.onclick = () => showTab(b.dataset.tab));
+window.addEventListener('beforeunload', e => { if (dirty) { e.preventDefault(); e.returnValue = ''; } });
+
+boot();
+</script>
+</body>
+</html>

@@ -1,0 +1,56 @@
+{
+  "clientId": "CLIENT_ID",
+  "appName": "CLIENT APP NAME",
+  "shortName": "ShortName",
+  "tagline": "Pure gold. Live rates. Instant orders.",
+  "android": {
+    "applicationId": "com.CLIENT_ID.app",
+    "versionName": "1.0.0",
+    "versionCode": 1
+  },
+  "ios": { "bundleId": "com.CLIENT_ID.app" },
+  "theme": {
+    "brightness": "dark",
+    "primary": "#D4AF37",
+    "onPrimary": "#1A1405",
+    "secondary": "#F3D77B",
+    "background": "#0D0E12",
+    "surface": "#171920",
+    "surfaceAlt": "#20232C",
+    "text": "#F4F1E8",
+    "textMuted": "#8D909A",
+    "buy": "#22C55E",
+    "sell": "#EF4444",
+    "splashBackground": "#0D0E12"
+  },
+  "branding": {
+    "supportPhone": "+91 98765 00001",
+    "supportEmail": "support@CLIENT_ID.example",
+    "website": "https://CLIENT_ID.example"
+  },
+  "market": {
+    "currencyCode": "INR",
+    "currencySymbol": "₹",
+    "numberGrouping": "indian",
+    "taxLabel": "GST",
+    "taxPercent": 3,
+    "products": [
+      { "code": "XAU999", "name": "Gold 24K", "purity": "999", "unit": "g", "basePrice": 7862.40, "minQty": 0.5, "step": 0.5 },
+      { "code": "XAU916", "name": "Gold 22K", "purity": "916", "unit": "g", "basePrice": 7206.10, "minQty": 1, "step": 1 },
+      { "code": "XAG999", "name": "Silver", "purity": "999", "unit": "g", "basePrice": 96.35, "minQty": 10, "step": 10 }
+    ]
+  },
+  "features": {
+    "sell": true,
+    "limitOrders": true,
+    "reports": true
+  },
+  "aws": {
+    "region": "ap-south-1",
+    "apiBaseUrl": "https://api.CLIENT_ID.example.com/v1",
+    "cognitoUserPoolId": "ap-south-1_GoLdLiNe1",
+    "cognitoAppClientId": "CLIENT_ID-app-client-id",
+    "s3Bucket": "wl-assets-CLIENT_ID",
+    "remoteConfigUrl": ""
+  }
+}
