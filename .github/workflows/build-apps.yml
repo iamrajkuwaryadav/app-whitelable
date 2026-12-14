@@ -79,10 +79,6 @@ jobs:
           flutter-version: "3.47.0"
           cache: true
 
-      # Same debug key on every run, so a new APK installs over the old one.
-      - name: Use shared demo debug key
-        run: mkdir -p ~/.android && cp ci/demo-debug.keystore ~/.android/debug.keystore
-
       - name: Get packages
         run: flutter pub get
 

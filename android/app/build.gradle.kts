@@ -48,6 +48,16 @@ android {
     }
 
     signingConfigs {
+        // Shared demo debug key (ci/demo-debug.keystore) so every build of a
+        // client - local or CI - has the same signature and installs over the last one.
+        client.getProperty("debugStoreFile")?.let { path ->
+            getByName("debug") {
+                storeFile = file(path)
+                storePassword = "android"
+                keyAlias = "androiddebugkey"
+                keyPassword = "android"
+            }
+        }
         if (hasReleaseKey) {
             create("release") {
                 storeFile = file(client.getProperty("storeFile"))

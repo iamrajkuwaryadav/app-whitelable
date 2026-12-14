@@ -235,6 +235,10 @@ Future<void> _apply(String id) async {
     'versionName': android['versionName'] as String,
     'versionCode': '${android['versionCode']}',
   };
+  final demoKey = File('ci/demo-debug.keystore');
+  if (demoKey.existsSync()) {
+    props['debugStoreFile'] = demoKey.absolute.path.replaceAll('\\', '/');
+  }
   final keyProps = File('$src/signing/key.properties');
   final keystore = File('$src/signing/keystore.jks');
   if (keyProps.existsSync() && keystore.existsSync()) {
