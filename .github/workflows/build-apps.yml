@@ -1,11 +1,15 @@
 # Builds white-label Android apps on GitHub and publishes each APK/AAB to a
 # GitHub Release named app-<client>, so a phone can download it from a fixed link:
 #   https://github.com/<owner>/<repo>/releases/download/app-<client>/<client>.apk
-# Started from the web Studio (studio-web/) or from the Actions tab.
+# Started from the web Studio (studio-web/), from the Actions tab, or by a push
+# to main whose commit message contains [build] (builds the clients it changed).
 name: Build apps
-run-name: "Build ${{ inputs.clients || 'all' }} (${{ inputs.kind || 'apk' }}) ${{ inputs.request_id }}"
+run-name: "${{ github.event_name == 'push' && format('Build changed clients: {0}', github.event.head_commit.message) || format('Build {0} ({1}) {2}', inputs.clients || 'all', inputs.kind || 'apk', inputs.request_id) }}"
 
 on:
+  push:
+    branches: [main]
+    paths: ["clients/**"]
   workflow_dispatch:
     inputs:
       clients:
@@ -26,21 +30,31 @@ permissions:
   contents: write
 
 concurrency:
-  group: build-apps-${{ inputs.clients }}
+  group: build-apps-${{ inputs.clients || github.sha }}
   cancel-in-progress: false
 
 jobs:
   plan:
+    # On push, only build when the commit message asks for it, so ordinary
+    # saves from the Studio (which start their own build) don't build twice.
+    if: github.event_name != 'push' || contains(github.event.head_commit.message, '[build]')
     runs-on: ubuntu-latest
     outputs:
       clients: ${{ steps.list.outputs.clients }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - id: list
         env:
           REQ: ${{ inputs.clients }}
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
         run: |
-          if [ -z "$REQ" ]; then
+          if [ "$EVENT" = "push" ]; then
+            ids=$(git diff --name-only "$BEFORE" "$GITHUB_SHA" -- clients | cut -d/ -f2 | sort -u | grep -v '^_' | while read id; do [ -f "clients/$id/config.json" ] && echo "$id"; done)
+            [ -z "$ids" ] && { echo "::error::No client folders changed in this push"; exit 1; }
+          elif [ -z "$REQ" ]; then
             ids=$(ls clients | grep -v '^_')
           else
             ids=$(echo "$REQ" | tr ',' '\n' | tr -d ' ')

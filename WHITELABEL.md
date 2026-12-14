@@ -83,6 +83,10 @@ One-time setup:
    `https://<owner>.github.io/<repo>/` on your phone → ⚙ → paste the token.
    Without a token (e.g. your manager) the page is view-only: preview + install.
 
+From a PC you can also skip the Studio: commit changes under `clients/` with
+**`[build]`** in the commit message and push to `main`. GitHub then builds
+exactly the clients that changed.
+
 A cloud build takes about 6–10 minutes. Every CI build signs with
 `ci/demo-debug.keystore`, so a new APK installs over the old one on the phone.
 
