@@ -113,6 +113,9 @@
 
   .modal { position:fixed; inset:0; background:#0009; display:grid; place-items:center; z-index:20; padding:16px; }
   .modal > div { background:#fff; border-radius:16px; padding:20px; width:min(380px,100%); max-height:90vh; overflow:auto; }
+  .secret { -webkit-text-security:disc; font-family:ui-monospace,monospace !important; }
+  .check { font-size:13px; margin:10px 0; } .check div { padding:3px 0; }
+  .check .y { color:var(--ok); } .check .n { color:var(--err); } .check small { display:block; color:var(--muted); margin-left:20px; }
   #qr svg { width:220px; height:220px; display:block; margin:0 auto; }
 
   /* desktop: edit + preview side by side */
@@ -251,9 +254,12 @@
     <h3 style="margin-top:0">GitHub connection</h3>
     <div class="f"><label>Owner (user or org)</label><input type="text" id="sOwner" autocapitalize="off"></div>
     <div class="f"><label>Repository</label><input type="text" id="sRepo" autocapitalize="off"></div>
-    <div class="f"><label>Access token (only for editing &amp; building)</label><input type="password" id="sToken" autocomplete="off" placeholder="github_pat_…"></div>
+    <div class="f"><label>Access token (only for editing &amp; building)</label><input type="text" class="secret" id="sToken" name="wl-gh-token" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" data-lpignore="true" placeholder="github_pat_…">
+      <label class="row" style="margin-top:6px;font-weight:500;color:var(--text)"><input type="checkbox" onchange="$('sToken').classList.toggle('secret', !this.checked)" style="width:18px;height:18px"> Show token</label>
+      <div class="hint" id="sSaved"></div></div>
+    <div class="check" id="sCheck"></div>
     <div class="hint" style="margin-bottom:12px">Create at GitHub → Settings → Developer settings → <b>Fine-grained tokens</b>: only this repository, permissions <b>Contents: Read and write</b> and <b>Actions: Read and write</b>. Stored only in this browser. Leave empty for view-only (manager).</div>
-    <div class="grid2"><button class="btn" onclick="$('settings').hidden=true">Cancel</button><button class="btn primary" onclick="saveSettings()">Connect</button></div>
+    <div class="grid2"><button class="btn" onclick="$('settings').hidden=true">Cancel</button><button class="btn primary" id="sConnect" onclick="saveSettings()">Connect</button></div>
     <button class="btn small block" style="margin-top:10px" onclick="forgetToken()">Remove token from this device</button>
   </div>
 </div>
@@ -262,10 +268,18 @@
   <div style="text-align:center">
     <h3 style="margin:0 0 4px" id="instTitle"></h3>
     <div class="hint" id="instMeta" style="margin-bottom:12px"></div>
-    <a class="btn green block" id="instLink" href="#">⬇ Download &amp; install</a>
-    <div class="hint" style="margin:14px 0 8px">Or scan on another phone:</div>
+    <div class="msg warn" id="instInApp" hidden style="text-align:left">This page is open inside another app (WhatsApp, Gmail, Instagram…), and those can't download APKs.<br>
+      <a class="btn small dark" id="instChrome" href="#" style="margin-top:8px">Open in Chrome</a></div>
+    <a class="btn green block" id="instLink" href="#" rel="noopener">⬇ Download APK</a>
+    <ol style="text-align:left;font-size:13px;color:var(--muted);padding-left:20px;margin:12px 0">
+      <li>Tap <b>Download APK</b> and wait until it finishes (see the notification bar).</li>
+      <li>If Chrome says <b>"File might be harmful"</b>, tap <b>Download anyway</b>. If you skip this, nothing gets saved.</li>
+      <li>Tap <b>Open</b> in the notification, or Chrome ⋮ → <b>Downloads</b> → the APK.</li>
+      <li>If asked, allow <b>Install unknown apps</b> for Chrome, go back, and tap <b>Install</b>.</li>
+    </ol>
+    <div class="row"><button class="btn small" style="flex:1" onclick="copyInstall()">Copy link</button></div>
+    <div class="hint" style="margin:14px 0 8px">Or scan with another phone:</div>
     <div id="qr"></div>
-    <div class="hint" style="text-align:left;margin-top:12px">After download tap the file → allow "Install unknown apps" for the browser if asked → Install. A new build installs over the old one.</div>
     <button class="btn block" style="margin-top:12px" onclick="$('installModal').hidden=true">Close</button>
   </div>
 </div>
@@ -292,26 +306,77 @@ function guessRepo() {
   return m ? {owner: m[1], repo: location.pathname.split('/').filter(Boolean)[0] || ''} : {owner:'', repo:''};
 }
 let S = Object.assign({owner:'', repo:'', token:'', branch:''}, guessRepo(), JSON.parse(localStorage.getItem('wl_gh') || '{}'));
-const canEdit = () => !!S.token;
-function openSettings() { $('sOwner').value = S.owner; $('sRepo').value = S.repo; $('sToken').value = S.token; $('settings').hidden = false; }
-function saveSettings() {
-  S.owner = $('sOwner').value.trim(); S.repo = $('sRepo').value.trim(); S.token = $('sToken').value.trim(); S.branch = '';
-  localStorage.setItem('wl_gh', JSON.stringify({owner:S.owner, repo:S.repo, token:S.token}));
-  $('settings').hidden = true; boot();
+let tokenRejected = false;
+const canEdit = () => !!S.token && !tokenRejected;
+const maskToken = t => t ? `${t.slice(0, 15)}…${t.slice(-4)} (${t.length} chars)` : 'none';
+// Keep only characters a GitHub token can contain: drops spaces, line breaks
+// and invisible characters that phones add when copying.
+const cleanToken = t => (t || '').replace(/[^A-Za-z0-9_]/g, '');
+
+function openSettings() {
+  $('sOwner').value = S.owner; $('sRepo').value = S.repo; $('sToken').value = S.token;
+  $('sSaved').textContent = 'Saved on this device: ' + maskToken(S.token) + (tokenRejected ? ' ✗ rejected by GitHub' : '');
+  $('sCheck').innerHTML = ''; $('settings').hidden = false;
 }
-function forgetToken() { S.token = ''; $('sToken').value = ''; saveSettings(); }
+function line(ok, text, fix) { return `<div class="${ok ? 'y' : 'n'}">${ok ? '✓' : '✗'} ${esc(text)}${!ok && fix ? `<small>${fix}</small>` : ''}</div>`; }
+
+async function saveSettings() {
+  const owner = $('sOwner').value.trim(), repo = $('sRepo').value.trim();
+  const raw = $('sToken').value, token = cleanToken(raw);
+  const out = [];
+  const show = () => $('sCheck').innerHTML = out.join('');
+  if (raw && raw !== token) out.push(line(true, `Removed ${raw.length - token.length} hidden/space character(s) from the pasted token`));
+  if (!token) {   // view-only
+    Object.assign(S, {owner, repo, token:'', branch:''}); tokenRejected = false;
+    localStorage.setItem('wl_gh', JSON.stringify({owner, repo, token:''}));
+    $('settings').hidden = true; return boot();
+  }
+  if (!/^(github_pat_|ghp_)[A-Za-z0-9_]{20,}$/.test(token)) {
+    out.push(line(false, 'This does not look like a GitHub token', 'It must start with <b>github_pat_</b> (fine-grained) or <b>ghp_</b>. Copy it again from GitHub right after creating it, since GitHub shows it only once.'));
+    return show();
+  }
+  $('sConnect').disabled = true; out.push('<div><span class="spin"></span> Testing with GitHub…</div>'); show(); out.pop();
+  const H = {'Accept':'application/vnd.github+json', 'Authorization':'Bearer ' + token, 'X-GitHub-Api-Version':'2022-11-28'};
+  const call = async (path, opts = {}) => { const r = await fetch('https://api.github.com' + path, {...opts, headers:{...H, ...(opts.body ? {'Content-Type':'application/json'} : {})}, cache:'no-store'}); return {r, j: await r.json().catch(() => ({}))}; };
+  try {
+    const u = await call('/user');
+    if (u.r.status === 401) {
+      out.push(line(false, 'GitHub rejected this token (Bad credentials)', 'The token was deleted, has expired, or was copied incompletely. Create a new one and paste it right away. Pasting the old <b>ghp_</b> token will not work because it was deleted.'));
+      return show();
+    }
+    out.push(line(true, `Token is valid: signed in as ${u.j.login}`));
+    const rp = await call(`/repos/${owner}/${repo}`);
+    if (!rp.r.ok) { out.push(line(false, `Cannot see ${owner}/${repo}`, 'Edit the token on GitHub → Repository access → <b>Only select repositories</b> → add this repository.')); return show(); }
+    out.push(line(true, `Repository ${owner}/${repo} found`));
+    // Contents: write: create an unreferenced blob (harmless, GitHub cleans it up).
+    const bl = await call(`/repos/${owner}/${repo}/git/blobs`, {method:'POST', body: JSON.stringify({content:'studio-check', encoding:'utf-8'})});
+    out.push(line(bl.r.ok, 'Can save apps (Contents: Read and write)', 'Edit the token on GitHub → Permissions → Repositories → <b>Contents: Read and write</b>.'));
+    const wf = await call(`/repos/${owner}/${repo}/actions/workflows`);
+    out.push(line(wf.r.ok, 'Can see builds (Actions)', 'Edit the token on GitHub → Permissions → Repositories → <b>Actions: Read and write</b>.'));
+    if (!bl.r.ok || !wf.r.ok) { out.push('<div class="hint">Saved anyway: preview and install work. Fix the permission above, then tap Connect again.</div>'); }
+    Object.assign(S, {owner, repo, token, branch:''}); tokenRejected = false;
+    localStorage.setItem('wl_gh', JSON.stringify({owner, repo, token}));
+    show();
+    if (bl.r.ok && wf.r.ok) setTimeout(() => { $('settings').hidden = true; }, 1200);
+    boot();
+  } catch (e) {
+    out.push(line(false, 'Could not reach GitHub: ' + e.message, 'Check the internet connection and try again.')); show();
+  } finally { $('sConnect').disabled = false; }
+}
+function forgetToken() { $('sToken').value = ''; saveSettings(); }
 
 // ---------------------------------------------------------------- GitHub API
 async function gh(path, opts = {}) {
   const headers = {'Accept':'application/vnd.github+json', 'X-GitHub-Api-Version':'2022-11-28'};
-  if (S.token) headers.Authorization = 'Bearer ' + S.token;
+  if (S.token && !tokenRejected) headers.Authorization = 'Bearer ' + S.token;
   if (opts.body) headers['Content-Type'] = 'application/json';
   const r = await fetch('https://api.github.com' + path, {...opts, headers, cache:'no-store'});
   if (r.status === 204) return null;
   const j = await r.json().catch(() => ({}));
   if (!r.ok) {
     let m = j.message || ('HTTP ' + r.status);
-    if (r.status === 401) m = 'Token is invalid or expired. Open ⚙ Settings.';
+    if (r.status === 401) { const e = new Error('GitHub rejected the saved token (Bad credentials). Open ⚙ and paste a new token.'); e.status = 401; throw e; }
+    if (r.status === 403 && /not accessible by/i.test(m)) m = 'The token is missing a permission. Open ⚙ → Connect to see which one (needs Contents + Actions: Read and write).';
     if (r.status === 403 && /rate limit/i.test(m)) m = 'GitHub rate limit reached (view-only mode allows 60 requests/hour). Add a token in ⚙ Settings or wait a bit.';
     if (r.status === 404 && S.token) m += ' (check owner/repo, and that the token can access this repository)';
     throw new Error(m);
@@ -342,9 +407,18 @@ async function boot() {
     $('apps').innerHTML = ''; return;
   }
   try {
-    const repo = await gh(R(''));
+    let repo;
+    try { repo = await gh(R('')); }
+    catch (e) {
+      if (e.status !== 401 || !S.token) throw e;
+      tokenRejected = true;   // keep working in view-only mode with a clear banner
+      $('modePill').textContent = 'view only';
+      $('newBtn').hidden = true;
+      repo = await gh(R(''));
+    }
     S.branch = repo.default_branch;
-    if (!canEdit()) $('setupMsg').innerHTML = `<div class="msg info">View-only: you can preview and install apps. Add a token in ⚙ to edit and build.</div>`;
+    if (tokenRejected) $('setupMsg').innerHTML = `<div class="msg err">GitHub rejected the token saved on this phone (deleted, expired or copied wrong). You can still preview and install.<br><button class="btn small" style="margin-top:6px" onclick="openSettings()">Fix token</button></div>`;
+    else if (!canEdit()) $('setupMsg').innerHTML = `<div class="msg info">View-only: you can preview and install apps. Add a token in ⚙ to edit and build.</div>`;
     await Promise.all([loadApps(), loadReleases()]);
     renderApps();
     if (!cur && apps.length) openApp(apps[0].id, false);
@@ -707,9 +781,21 @@ function install(id) {
   $('instTitle').textContent = a?.cfg?.appName || id;
   $('instMeta').textContent = `${a?.cfg?.android?.applicationId || ''} · ${(rel.size / 1048576).toFixed(1)} MB · built ${ago(rel.updated)}`;
   $('instLink').href = rel.url;
+  // In-app browsers (WebView) silently drop APK downloads: offer Chrome instead.
+  const inApp = /\bwv\)|FBAN|FBAV|Instagram|WhatsApp|Line\/|GSA\/|Snapchat|; wv/i.test(navigator.userAgent);
+  const isAndroid = /Android/i.test(navigator.userAgent);
+  $('instInApp').hidden = !(inApp && isAndroid);
+  const toChrome = u => `intent://${u.replace(/^https?:\/\//, '')}#Intent;scheme=https;package=com.android.chrome;end`;
+  $('instChrome').href = toChrome(location.href);
+  if (inApp && isAndroid) $('instLink').href = toChrome(rel.url);
   try { const q = qrcode(0, 'M'); q.addData(rel.url); q.make(); $('qr').innerHTML = q.createSvgTag({cellSize:5, margin:2, scalable:true}); }
   catch (_) { $('qr').innerHTML = `<div class="hint">${esc(rel.url)}</div>`; }
   $('installModal').hidden = false;
+}
+
+function copyInstall() {
+  const u = releases[apps.find(a => $('instTitle').textContent === (a.cfg?.appName || a.id))?.id]?.apk?.url || $('instLink').href;
+  navigator.clipboard?.writeText(u).then(() => alert('Link copied. Paste it in Chrome.'), () => prompt('Copy this link:', u));
 }
 
 // ---------------------------------------------------------------- tabs

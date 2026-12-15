@@ -6,9 +6,11 @@
   "android": {
     "applicationId": "com.silverleaf.metals",
     "versionName": "2.3.0",
-    "versionCode": 23
+    "versionCode": 24
   },
-  "ios": { "bundleId": "com.silverleaf.metals" },
+  "ios": {
+    "bundleId": "com.silverleaf.metals"
+  },
   "theme": {
     "brightness": "light",
     "primary": "#0F766E",
@@ -35,9 +37,33 @@
     "taxLabel": "GST",
     "taxPercent": 3,
     "products": [
-      { "code": "XAG999", "name": "Silver 999", "purity": "999", "unit": "g", "basePrice": 96.35, "minQty": 10, "step": 10 },
-      { "code": "XAU999", "name": "Gold 24K", "purity": "999", "unit": "g", "basePrice": 7862.40, "minQty": 0.5, "step": 0.5 },
-      { "code": "XPT950", "name": "Platinum", "purity": "950", "unit": "g", "basePrice": 3120.75, "minQty": 1, "step": 1 }
+      {
+        "code": "XAG999",
+        "name": "Silver 999",
+        "purity": "999",
+        "unit": "g",
+        "basePrice": 96.35,
+        "minQty": 10,
+        "step": 10
+      },
+      {
+        "code": "XAU999",
+        "name": "Gold 24K",
+        "purity": "999",
+        "unit": "g",
+        "basePrice": 7862.4,
+        "minQty": 0.5,
+        "step": 0.5
+      },
+      {
+        "code": "XPT950",
+        "name": "Platinum",
+        "purity": "950",
+        "unit": "g",
+        "basePrice": 3120.75,
+        "minQty": 1,
+        "step": 1
+      }
     ]
   },
   "features": {

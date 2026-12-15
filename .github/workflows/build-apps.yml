@@ -117,7 +117,7 @@ jobs:
           fi
 
       - name: Build
-        run: dart run tool/whitelabel.dart build ${{ matrix.client }} ${{ inputs.kind == 'aab' && ' ' || '--apk' }}
+        run: dart run tool/whitelabel.dart build ${{ matrix.client }} ${{ inputs.kind == 'aab' && ' ' || '--apk --arm64' }}
 
       - name: Publish to release app-${{ matrix.client }}
         env:

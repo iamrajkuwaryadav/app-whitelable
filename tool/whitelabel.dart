@@ -4,7 +4,8 @@
 //   dart run tool/whitelabel.dart new <id> --name "App Name" --package com.x.app [--primary "#D4AF37"]
 //   dart run tool/whitelabel.dart validate [<id>]          (no id = all clients)
 //   dart run tool/whitelabel.dart apply <id>               (switch the workspace to a client)
-//   dart run tool/whitelabel.dart build <id> [--apk]       (apply + release build)
+//   dart run tool/whitelabel.dart build <id> [--apk] [--arm64]  (apply + release build;
+//                                       --arm64: APK for 64-bit phones only, ~1/3 the size)
 //   dart run tool/whitelabel.dart build-all [--apk]        (every client, keeps going on failure)
 //
 // Per client (clients/<id>/):
@@ -42,9 +43,9 @@ Future<void> main(List<String> args) async {
       case 'apply':
         await _apply(_requireId(rest));
       case 'build':
-        await _build(_requireId(rest), apk: rest.contains('--apk'));
+        await _build(_requireId(rest), apk: rest.contains('--apk'), arm64: rest.contains('--arm64'));
       case 'build-all':
-        await _buildAll(apk: rest.contains('--apk'));
+        await _buildAll(apk: rest.contains('--apk'), arm64: rest.contains('--arm64'));
       default:
         _usage();
     }
@@ -60,7 +61,7 @@ White-label tool
   new <id> --name "Name" --package com.x.app [--primary "#hex"]
   validate [<id>]                       check one / all configs
   apply <id>                            switch workspace to client
-  build <id> [--apk]                    apply + flutter build (aab by default)
+  build <id> [--apk] [--arm64]          apply + flutter build (aab by default)
   build-all [--apk]                     build every client''');
 
 class _WlError implements Exception {
@@ -313,7 +314,7 @@ String _slash(String p) => p.replaceAll('\\', '/');
 
 // ---------------------------------------------------------------- build
 
-Future<String> _build(String id, {bool apk = false}) async {
+Future<String> _build(String id, {bool apk = false, bool arm64 = false}) async {
   await _apply(id);
   final c = _readConfig(id);
   final a = c['android'] as Map<String, dynamic>;
@@ -322,6 +323,9 @@ Future<String> _build(String id, {bool apk = false}) async {
     'build',
     kind,
     '--release',
+    // Almost every phone today is 64-bit ARM; dropping the other CPU types
+    // makes the APK much smaller and faster to download.
+    if (apk && arm64) '--target-platform=android-arm64',
     '--build-name=${a['versionName']}',
     '--build-number=${a['versionCode']}',
   ]);
@@ -335,13 +339,13 @@ Future<String> _build(String id, {bool apk = false}) async {
   return out;
 }
 
-Future<void> _buildAll({bool apk = false}) async {
+Future<void> _buildAll({bool apk = false, bool arm64 = false}) async {
   _validateCmd(const []);
   final ok = <String, String>{};
   final failed = <String, String>{};
   for (final id in _clientIds()) {
     try {
-      ok[id] = await _build(id, apk: apk);
+      ok[id] = await _build(id, apk: apk, arm64: arm64);
     } catch (e) {
       failed[id] = e is _WlError ? e.message : '$e';
       stderr.writeln('✗ $id failed, continuing');
