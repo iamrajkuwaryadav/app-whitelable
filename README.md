@@ -143,6 +143,141 @@ What is **done** and what is still **needed**:
 
 ---
 
+## Play Store deployment automation (fastlane): plan
+
+> **Status:** planned, not built yet. `android/fastlane/Fastfile` already has
+> `build`, `deploy` and `build_all` lanes, but they have never been run. Work
+> through this section in order.
+
+### The target flow
+
+```mermaid
+flowchart LR
+    S[Studio / commit] --> W[GitHub Actions<br/>deploy-play.yml]
+    W -- OIDC --> AWS[(AWS Secrets Manager<br/>upload keys + Play JSON)]
+    AWS --> W
+    W --> F[fastlane android deploy<br/>client:x track:internal]
+    F -- "whitelabel.dart build<br/>(signed AAB)" --> AAB[app-release.aab]
+    F -- "supply<br/>(Play Developer API)" --> P[Google Play<br/>internal → production]
+```
+
+For one client, `fastlane android deploy client:<id> track:<track>`:
+1. checks for `clients/<id>/signing/keystore.jks` and
+   `play-service-account.json`,
+2. runs `tool/whitelabel.dart build <id>`, which applies the branding and
+   builds a release-signed **AAB**,
+3. uploads it with `upload_to_play_store` (`supply`) to the chosen track.
+
+### 1. What we need: checklist
+
+**Tools (on the build machine or CI runner)**
+| Need | Notes |
+|---|---|
+| Ruby 3.x + Bundler | Windows: `choco install ruby` or RubyInstaller+DevKit. CI: `ruby/setup-ruby@v1`. |
+| fastlane | `cd android && bundle install`. The version is pinned in `android/Gemfile.lock` after the first install. Commit that file. |
+| Flutter 3.47, Java 17 | Same as the current build. |
+| `keytool` | Ships with Java. Used to create upload keys. |
+
+**Accounts and access**
+| Need | Who | Notes |
+|---|---|---|
+| Google Play Console developer account **per client** ($25 once) | Client | The client's own Play account. Use an **organization** account (needs a D-U-N-S number), not a personal one: new personal accounts must run a closed test with 12+ testers for 14 days before production. |
+| A Google Cloud project (ours) | Us | Enable the **Google Play Android Developer API**. |
+| A **service account** + JSON key | Us | Create it in Google Cloud → IAM → Service accounts → Keys → JSON. **One service account can be invited into every client's Play Console**, so one JSON covers all clients. |
+| Service account invited into each client's Play Console | Client (admin) | Play Console → *Users and permissions* → Invite the service-account email → **App permissions** for their app: *Release apps to testing tracks*, *Release to production*, *Manage store presence* (for listing upload). |
+| AWS account + Secrets Manager | Us | Holds the keys (below). GitHub reads them via OIDC, with no AWS keys stored in GitHub. |
+
+**Per client, before the first automated upload**
+| Need | Notes |
+|---|---|
+| App created in Play Console | **The API cannot create apps.** Create it by hand: name, default language, app/game, free/paid. |
+| **Upload key** (`keystore.jks`) | `keytool -genkeypair -v -keystore keystore.jks -alias upload -keyalg RSA -keysize 2048 -validity 10000`. Keep it forever. Losing it means asking Google for an upload-key reset. |
+| `key.properties` | `storePassword=…`, `keyAlias=upload`, `keyPassword=…`. The format is already read by `tool/whitelabel.dart`. |
+| **Play App Signing** | On by default for new apps. Google keeps the real signing key; we only hold the upload key. |
+| **First AAB uploaded by hand** | Build it once (`fastlane android build client:<id>`) and upload it in Play Console → Internal testing. The API works only after the package exists in Play. |
+| Store listing + policy forms | Short/full description, icon 512², feature graphic 1024×500, 2+ phone screenshots, privacy policy URL, **Data safety**, **content rating**, target audience, ads declaration, **financial features declaration** (trading app). Listing text and images can later be managed by fastlane (step 6). |
+| Testers list for internal testing | Email list or Google Group. |
+
+### 2. Where secrets live (AWS Secrets Manager)
+
+```
+wl/play-service-account          → JSON key (shared, if one service account is used)
+wl/<clientId>/upload-keystore    → base64 of keystore.jks
+wl/<clientId>/key-properties     → storePassword / keyAlias / keyPassword text
+```
+In CI they are written to `clients/<id>/signing/` (git-ignored) just before
+the build and deleted afterwards. **Never commit keystores or JSON keys.**
+Note: the current GitHub-secrets method (`KEYSTORE_<ID>_B64`) stops working
+after 50 clients (100-secret limit). That is why the keys go to AWS.
+
+### 3. Local first run (one pilot client)
+```bash
+cd android
+bundle install
+# put keystore.jks, key.properties, play-service-account.json in clients/goldline/signing/
+bundle exec fastlane android build  client:goldline             # signed AAB in build_wl/goldline/
+bundle exec fastlane run validate_play_store_json_key json_key:../clients/goldline/signing/play-service-account.json
+bundle exec fastlane android deploy client:goldline track:internal
+```
+Success means the build appears in Play Console → Internal testing (as a
+**draft**; the Fastfile uses `release_status: draft` for non-production tracks).
+
+### 4. CI workflow to add: `.github/workflows/deploy-play.yml`
+- Trigger: `workflow_dispatch` with inputs `clients` (comma list or `all`)
+  and `track` (`internal` | `alpha` | `beta` | `production`). Optional
+  `rollout` (e.g. `0.1` for a 10% staged rollout).
+- Permissions: `id-token: write` (AWS OIDC), `contents: read`.
+- Steps per client (matrix, `max-parallel` about 10):
+  1. checkout, setup-java 17, flutter-action 3.47, `ruby/setup-ruby` with
+     `bundler-cache: true`, `working-directory: android`
+  2. `aws-actions/configure-aws-credentials` (role ARN from a repo variable)
+  3. fetch the 3 secrets, then write `clients/<id>/signing/*`
+  4. `bundle exec fastlane android deploy client:<id> track:<track>`
+  5. always: delete `clients/<id>/signing/`
+- Protect production with a GitHub **Environment** `play-production` that
+  needs manual approval.
+- Add a button "Publish to Play (internal)" to the Mobile Studio, the same way
+  the Build button dispatches `build-apps.yml`.
+
+### 5. Code changes still to make (tomorrow's tasks)
+1. **Auto versionCode:** in the `deploy` lane, read the highest code already in
+   Play with `google_play_track_version_codes` across all tracks, add 1, and
+   pass it to the build. This needs a new `--build-number <n>` option in
+   `tool/whitelabel.dart build` that overrides the config value.
+2. **Release notes:** write `clients/<id>/fastlane/changelogs/<versionCode>.txt`
+   (or a default) and set `skip_upload_changelogs: false`.
+3. **Staged rollout:** pass `rollout:` to `upload_to_play_store` for
+   production, plus a `promote` lane (`track_promote_to`) to move internal →
+   production without rebuilding.
+4. **`deploy_all` lane:** deploy many clients and continue past failures
+   (same pattern as `build_all`), then print a summary.
+5. **Store listing as code (optional):** `fastlane supply init` per app
+   downloads the listing into `clients/<id>/metadata/android/`. Edit it there
+   and upload it with `skip_upload_metadata/images/screenshots: false`.
+6. **Target SDK:** confirm that the app's `targetSdk` meets Play's current
+   minimum before the first upload.
+7. Commit `android/Gemfile.lock`. Add `clients/*/signing/` checks to CI so a
+   key can never be committed.
+
+### 6. Track and release strategy
+| Track | Used for | Who sees it |
+|---|---|---|
+| `internal` | Every automated build | Up to 100 testers, available in minutes, no review |
+| `alpha` (closed) | Client UAT | The client's testers |
+| `production` | Live | Everyone. Google review takes hours to days. Use a staged rollout (10% → 50% → 100%). |
+
+### 7. Common errors
+| Error | Fix |
+|---|---|
+| `Package not found: com.x.y` | The app isn't created in Play yet, or the first AAB wasn't uploaded by hand |
+| `The caller does not have permission` | Service account not invited in that client's Play Console, or missing the release permission |
+| `Version code N has already been used` | Bump versionCode (task 5.1 fixes this for good) |
+| `You uploaded an APK or Android App Bundle that was signed in debug mode` | `clients/<id>/signing/` missing in that run, so whitelabel.dart fell back to the demo key |
+| `The Android App Bundle was signed with the wrong key` | Wrong upload key for that app; check the AWS secret for that client |
+| `Only releases with status draft may be created on draft app` | The app isn't fully set up/published yet. Keep `release_status: draft` until the first manual release goes live. |
+
+---
+
 ## Repo map
 
 | Path | What |
