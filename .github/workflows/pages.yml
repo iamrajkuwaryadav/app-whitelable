@@ -1,5 +1,7 @@
 # Publishes the mobile Studio (studio-web/) to GitHub Pages.
 # One-time: Settings → Pages → Source: "GitHub Actions".
+# If a deploy fails with "No artifacts named github-pages", it was a GitHub
+# hiccup: re-run it from the Actions tab.
 name: Studio site
 on:
   push:
