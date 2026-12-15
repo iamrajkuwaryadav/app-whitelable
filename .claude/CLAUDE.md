@@ -1,0 +1,36 @@
+# Bullion white-label POC: project memory
+
+One Flutter codebase that produces a separate Android app for each bullion client: its own name, package, logo, launcher icon, splash, colour theme and AWS JSON config. The target is 100+ clients, each with its own Play Store listing. The app runs on mock data: dashboard, Buy/Sell (Market/Limit), reports.
+
+The owner writes in Hinglish. Reply in simple Hinglish.
+
+## Layout
+- `lib/`: the app. `config/app_config.dart` loads `assets/client/config.json` and deep-merges the remote config from `aws.remoteConfigUrl`; the remote copy cannot change identity fields. `config/app_theme.dart` holds the theme and `BrandColors`. `data/` holds the mock market and `MarketStore`. `ui/` holds the screens. `app_scope.dart` provides the InheritedNotifier.
+- `clients/<id>/`: `config.json`, `logo.png`, `icon.png`, `icon_foreground.png`. `_template` is the starting point. Clients: goldline, silverleaf, royalmint, kubergold, arihantbullion (the owner made arihantbullion from the phone Studio).
+- `tool/whitelabel.dart`: list, new, validate, apply, build [--apk] [--arm64], build-all. `apply` writes `android/client.properties` (git-ignored) and `ios/Flutter/Client.xcconfig`, then generates the icons and splash (Android only). Builds go to `build_wl/<id>/`.
+- `tool/studio.dart` + `tool/studio.html`: the local Studio (LAN mode with a password, share links, QR codes).
+- `studio-web/index.html`: the mobile Studio on GitHub Pages, https://iamrajkuwaryadav.github.io/app-whitelable/. It uses the GitHub REST API with a fine-grained PAT kept in the browser's localStorage. It can edit apps, paste a colour JSON, save, save and build, delete an APK, an app or build history, and show an install help/QR modal.
+- `.github/workflows/build-apps.yml`: runs on workflow_dispatch, or on a push to main that touches `clients/**` and whose commit message contains `[build]`. Builds an arm64 APK, or an AAB, and publishes it to the release `app-<id>` with the fixed asset name `<id>.apk`. `pages.yml` deploys the Studio; if it fails with "No artifacts named github-pages", re-run it.
+- `android/fastlane/`: lanes build, deploy and build_all. **Untested** because Ruby isn't installed.
+- `ci/demo-debug.keystore` (password android, alias androiddebugkey) is used for every demo build so updates install over each other. **Not for Play Store.**
+
+## Rules
+- Keep the code client-agnostic. Anything that differs per client goes in `clients/<id>/config.json` or a feature flag.
+- Bump `versionCode` in a client's config before rebuilding it.
+- The repo is https://github.com/iamrajkuwaryadav/app-whitelable (public). The owner also commits from the phone Studio, so always `git fetch` and rebase before pushing.
+- Never write tokens into files, git config or chat output.
+- Checks: `flutter analyze`, `dart analyze tool`, `flutter test` (boots every client).
+- Windows: the project is on D: and the pub cache is on C:, so `kotlin.incremental=false` must stay in gradle.properties.
+
+## Status (2026-12-15)
+Demo-ready. The 4 GitHub-built apps (goldline, silverleaf, kubergold, arihantbullion) are arm64 APKs of about 17–18 MB.
+Not tested: install on a real phone, the live Studio save/build/delete/colour-JSON with the owner's token, fastlane, iOS.
+
+## Production roadmap (needed before 100+ Play Store apps)
+1. **Signing:** use a release (upload) key per client, or one upload key shared across apps with Play App Signing. GitHub allows only 100 repo secrets and the current scheme takes 2 per client, so store the keys in AWS Secrets Manager or S3+KMS.
+2. **Make the repo private.** Client data is public now. A private repo gets 2000 free Actions min/month (one full 100-app build is about 300–400 min), and Pages on a private repo needs a paid plan.
+3. **Play upload:** build AABs and upload them with fastlane `supply`, using a service-account JSON for each client's Play account.
+4. The first creation of each app, its store listing, screenshots and Data Safety form are manual in Play Console. Use fastlane metadata to cut that down.
+5. **Auto-increment versionCode.**
+6. Replace the mock data with the real bullion API/AWS (`lib/data/api_client.dart` is a stub).
+7. Test iOS on a Mac.
