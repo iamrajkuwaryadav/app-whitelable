@@ -1,0 +1,82 @@
+{
+  "clientId": "arihantbullion",
+  "appName": "Arihant bullion",
+  "shortName": "Arihant",
+  "tagline": "Welcome to Arihant",
+  "android": {
+    "applicationId": "com.arihant.bullion",
+    "versionName": "1.0.0",
+    "versionCode": 1
+  },
+  "ios": {
+    "bundleId": "com.arihant.bullion"
+  },
+  "theme": {
+    "brightness": "light",
+    "primary": "#9F1239",
+    "onPrimary": "#FFFFFF",
+    "secondary": "#D4AF37",
+    "background": "#FBF7F5",
+    "surface": "#FFFFFF",
+    "surfaceAlt": "#F3E8E6",
+    "text": "#2A1215",
+    "textMuted": "#7C6466",
+    "buy": "#15803D",
+    "sell": "#BE123C",
+    "splashBackground": "#9F1239"
+  },
+  "branding": {
+    "supportPhone": "",
+    "supportEmail": "",
+    "website": ""
+  },
+  "market": {
+    "currencyCode": "INR",
+    "currencySymbol": "₹",
+    "numberGrouping": "indian",
+    "taxLabel": "GST",
+    "taxPercent": 3,
+    "products": [
+      {
+        "code": "XAU999",
+        "name": "Gold 24K",
+        "purity": "999",
+        "unit": "g",
+        "basePrice": 7862.4,
+        "minQty": 0.5,
+        "step": 0.5
+      },
+      {
+        "code": "XAU916",
+        "name": "Gold 22K",
+        "purity": "916",
+        "unit": "g",
+        "basePrice": 7206.1,
+        "minQty": 1,
+        "step": 1
+      },
+      {
+        "code": "XAG999",
+        "name": "Silver",
+        "purity": "999",
+        "unit": "g",
+        "basePrice": 96.35,
+        "minQty": 10,
+        "step": 10
+      }
+    ]
+  },
+  "features": {
+    "sell": true,
+    "limitOrders": true,
+    "reports": true
+  },
+  "aws": {
+    "region": "ap-south-1",
+    "apiBaseUrl": "https://api.example.com/v1",
+    "cognitoUserPoolId": "",
+    "cognitoAppClientId": "",
+    "s3Bucket": "",
+    "remoteConfigUrl": ""
+  }
+}
