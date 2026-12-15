@@ -34,3 +34,6 @@ Not tested: install on a real phone, the live Studio save/build/delete/colour-JS
 5. **Auto-increment versionCode.**
 6. Replace the mock data with the real bullion API/AWS (`lib/data/api_client.dart` is a stub).
 7. Test iOS on a Mac.
+
+## Next work (planned for 2026-12-16)
+Automate Play Store deployment with fastlane. The full plan and task list are in README.md, section "Play Store deployment automation (fastlane): plan". Start with one pilot client on the internal track.
