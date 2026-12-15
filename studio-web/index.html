@@ -114,6 +114,7 @@
 
   .modal { position:fixed; inset:0; background:#0009; display:grid; place-items:center; z-index:20; padding:16px; }
   .modal > div { background:#fff; border-radius:16px; padding:20px; width:min(380px,100%); max-height:90vh; overflow:auto; }
+  textarea.json { width:100%; min-height:190px; padding:10px; border:1px solid var(--line); border-radius:10px; font:13px/1.4 ui-monospace,Consolas,monospace; resize:vertical; }
   .secret { -webkit-text-security:disc; font-family:ui-monospace,monospace !important; }
   .check { font-size:13px; margin:10px 0; } .check div { padding:3px 0; }
   .check .y { color:var(--ok); } .check .n { color:var(--err); } .check small { display:block; color:var(--muted); margin-left:20px; }
@@ -174,6 +175,18 @@
       <div class="presets" id="presets"></div>
       <div class="f"><label>Mode</label><select id="brightness"><option value="dark">Dark</option><option value="light">Light</option></select></div>
       <div class="colors" id="colors"></div>
+      <details style="margin-top:14px" id="jsonBox"><summary style="font-weight:700;cursor:pointer">{ } Colour JSON: paste your own theme</summary>
+        <div class="hint" style="margin:8px 0">Paste colours as JSON and tap <b>Apply</b>. Only the colours you include change; all others keep their current value.
+          Accepted: <code>{"primary":"#D4AF37", …}</code>, or the same inside <code>{"theme":{…}}</code>. Colours as <code>#RRGGBB</code> or <code>#RGB</code>. Optional <code>"brightness": "dark"</code> or <code>"light"</code>.</div>
+        <textarea class="json" id="themeJson" spellcheck="false" autocapitalize="off" autocorrect="off" placeholder='{ "primary": "#D4AF37", "background": "#0D0E12" }'></textarea>
+        <div class="row" style="flex-wrap:wrap;margin-top:8px">
+          <button class="btn small primary" onclick="applyThemeJson()">Apply</button>
+          <button class="btn small" onclick="exampleThemeJson()">Example JSON</button>
+          <button class="btn small" onclick="copyThemeJson()">Copy current</button>
+        </div>
+        <div id="jsonMsg"></div>
+        <div class="hint" style="margin-top:8px">Keys: <code>brightness</code>, <span id="jsonKeys"></span></div>
+      </details>
     </div></details>
 
     <details class="card"><summary>Features</summary><div class="in" id="features"></div></details>
@@ -517,6 +530,8 @@ function fillForm() {
   for (const [id, p] of Object.entries(F)) $(id).value = getP(c, p) ?? '';
   $('clientId').readOnly = !cur.isNew;
   $('dangerZone').hidden = !canEdit() || cur.isNew;
+  $('jsonKeys').innerHTML = COLOR_KEYS.map(k => `<code>${k[0]}</code>`).join(', ');
+  $('themeJson').value = ''; $('jsonMsg').innerHTML = '';
   document.querySelectorAll('#tab-edit input, #tab-edit select, #tab-edit button').forEach(e => { if (!['fullBleed'].includes(e.id)) e.disabled = !canEdit(); });
   $('editMsg').innerHTML = canEdit() ? '' : '<div class="msg info">View-only. Add a token in ⚙ to change apps.</div>';
   renderColors(); renderFeatures(); renderProducts(); renderImages();
@@ -541,6 +556,7 @@ function collect() {
 function setDirty(d) { dirty = d; $('dirtyDot').hidden = !d; }
 document.addEventListener('input', e => {
   if (!e.target.closest('#tab-edit')) return;
+  if (e.target.id === 'themeJson') return;   // only "Apply" changes the theme
   if (cur?.isNew && e.target.id === 'appName') {
     const w = e.target.value.toLowerCase().replace(/[^a-z0-9 ]/g, '').trim().split(/\s+/).filter(Boolean);
     if (!touched.clientId) $('clientId').value = w.join('').slice(0, 30);
@@ -549,6 +565,89 @@ document.addEventListener('input', e => {
   } else if (e.target.id) touched[e.target.id] = true;
   cur.cfg = collect(); setDirty(true); preview();
 });
+
+// ---------------------------------------------------------------- colour JSON
+const THEME_ALIASES = {
+  primary:'primary', brand:'primary',
+  onprimary:'onPrimary', textonprimary:'onPrimary',
+  secondary:'secondary', accent:'secondary',
+  background:'background', bg:'background',
+  surface:'surface', card:'surface',
+  surfacealt:'surfaceAlt', input:'surfaceAlt', chip:'surfaceAlt',
+  text:'text', textcolor:'text',
+  textmuted:'textMuted', muted:'textMuted', mutedtext:'textMuted',
+  buy:'buy', profit:'buy', sell:'sell', loss:'sell',
+  splashbackground:'splashBackground', splash:'splashBackground', splashbg:'splashBackground',
+};
+const EXAMPLE_THEME = {
+  brightness: 'dark',
+  primary: '#F59E0B',
+  onPrimary: '#1C1203',
+  secondary: '#FCD34D',
+  background: '#0B1120',
+  surface: '#111A2E',
+  surfaceAlt: '#1A2540',
+  text: '#F1F5F9',
+  textMuted: '#94A3B8',
+  buy: '#22C55E',
+  sell: '#F43F5E',
+  splashBackground: '#0B1120',
+};
+function normHex(v) {
+  if (typeof v !== 'string') return null;
+  let h = v.trim().replace(/^#/, '');
+  if (/^[0-9a-f]{3}$/i.test(h)) h = h.split('').map(c => c + c).join('');
+  return /^[0-9a-f]{6}$/i.test(h) ? '#' + h.toUpperCase() : null;
+}
+function applyThemeJson() {
+  const box = $('jsonMsg'), text = $('themeJson').value.trim();
+  const say = (cls, html) => box.innerHTML = `<div class="msg ${cls}">${html}</div>`;
+  if (!text) return say('err', 'Paste some JSON first, or tap <b>Example JSON</b>.');
+  let obj;
+  try { obj = JSON.parse(text); }
+  catch (e) { return say('err', 'This is not valid JSON: ' + esc(e.message) + '<br>Check quotes ("…"), commas between lines, and no comma after the last line.'); }
+  if (obj && typeof obj.theme === 'object') obj = obj.theme;          // full config.json or {"theme":{…}}
+  if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return say('err', 'Expected an object like {"primary":"#D4AF37"}.');
+
+  const changes = {}, bad = [], unknown = [];
+  let mode = null;
+  for (const [k, v] of Object.entries(obj)) {
+    const key = k.replace(/[\s_-]/g, '').toLowerCase();
+    if (key === 'brightness' || key === 'mode') {
+      const m = String(v).toLowerCase();
+      if (m === 'dark' || m === 'light') mode = m; else bad.push(`${k}: "${v}" (use "dark" or "light")`);
+      continue;
+    }
+    const target = THEME_ALIASES[key];
+    if (!target) { unknown.push(k); continue; }
+    const hex = normHex(v);
+    if (!hex) bad.push(`${k}: "${v}" (use #RRGGBB, e.g. #D4AF37)`); else changes[target] = hex;
+  }
+  if (bad.length) return say('err', 'Nothing applied. Fix these values:<br>• ' + bad.map(esc).join('<br>• '));
+  if (!Object.keys(changes).length && !mode) return say('err', 'No known colour keys found. Use keys like: ' + COLOR_KEYS.map(k => k[0]).join(', '));
+
+  const kept = COLOR_KEYS.map(k => k[0]).filter(k => !(k in changes));
+  Object.assign(cur.cfg.theme, changes);
+  if (mode) { cur.cfg.theme.brightness = mode; $('brightness').value = mode; }
+  renderColors(); renderImages(); setDirty(true); preview();
+  say('ok', `Applied ${Object.keys(changes).length} colour(s)${mode ? ` and ${mode} mode` : ''}. ` +
+    (kept.length ? `Kept ${kept.length} existing: ${kept.join(', ')}.` : 'All colours replaced.') +
+    (unknown.length ? `<br>Ignored unknown key(s): ${unknown.map(esc).join(', ')}.` : '') +
+    '<br>Check <b>Preview</b>, then tap <b>Save</b>.');
+}
+function exampleThemeJson() {
+  $('themeJson').value = JSON.stringify(EXAMPLE_THEME, null, 2);
+  $('jsonMsg').innerHTML = '<div class="msg info">Example loaded (navy and saffron). Tap <b>Apply</b> to try it. Delete lines to change only some colours.</div>';
+}
+function copyThemeJson() {
+  const t = {brightness: cur.cfg.theme.brightness};
+  COLOR_KEYS.forEach(([k]) => t[k] = cur.cfg.theme[k]);
+  const text = JSON.stringify(t, null, 2);
+  $('themeJson').value = text;
+  navigator.clipboard?.writeText(text).then(
+    () => $('jsonMsg').innerHTML = '<div class="msg ok">Current colours copied, and shown above.</div>',
+    () => $('jsonMsg').innerHTML = '<div class="msg info">Current colours are shown above. Select and copy them.</div>');
+}
 
 function renderColors() {
   $('presets').innerHTML = Object.entries(PRESETS).map(([n, p]) => `<button class="preset" data-p="${n}" ${canEdit() ? '' : 'disabled'}><i style="background:${p.primary}"></i><i style="background:${p.background}"></i>${n}</button>`).join('');
