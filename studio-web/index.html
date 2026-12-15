@@ -31,6 +31,7 @@
   .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
   .btn { border:none; border-radius:10px; padding:12px 16px; font:inherit; font-weight:700; cursor:pointer; background:#e9ecf2; color:var(--text); text-decoration:none; display:inline-flex; align-items:center; justify-content:center; gap:6px; }
   .btn.primary { background:var(--accent); color:#fff; } .btn.dark { background:#14161b; color:#fff; } .btn.green { background:var(--ok); color:#fff; }
+  .btn.danger { background:#fdecec; color:var(--err); }
   .btn.small { padding:7px 11px; font-size:13px; border-radius:8px; } .btn.block { width:100%; }
   .btn:disabled { opacity:.45; cursor:default; }
   .msg { padding:10px 12px; border-radius:10px; margin:10px 0; white-space:pre-wrap; font-size:14px; }
@@ -203,6 +204,11 @@
       <button class="btn dark block" id="saveBtn" onclick="save()">Save</button>
       <button class="btn primary block" onclick="saveAndBuild()">Save &amp; Build</button>
     </div>
+    <details class="card" id="dangerZone" style="margin-top:12px"><summary style="color:var(--err)">Delete</summary><div class="in">
+      <div class="hint" style="margin-bottom:10px"><b>Delete APK</b> removes only the built file. The app stays and can be built again.<br>
+        <b>Delete app</b> removes this client completely: settings, logo and APK. It can't be undone from the Studio.</div>
+      <div class="grid2"><button class="btn danger block" onclick="deleteBuild(cur.id)">🗑 Delete APK</button><button class="btn danger block" onclick="deleteApp(cur.id)">🗑 Delete app</button></div>
+    </div></details>
   </section>
 
   <section id="tab-preview" hidden>
@@ -238,7 +244,7 @@
       <button class="btn primary block" id="buildBtn" onclick="startBuild()">Build</button>
       <div id="buildMsg"></div>
     </div>
-    <div class="card"><h2>Recent builds</h2><div id="runs"><div class="hint">No builds yet</div></div></div>
+    <div class="card"><div class="row" style="margin-bottom:10px"><h2 style="flex:1;margin:0">Recent builds</h2><button class="btn small danger" id="clearRunsBtn" onclick="clearRuns()">🗑 Clear finished</button></div><div id="runs"><div class="hint">No builds yet</div></div></div>
   </section>
 </main>
 
@@ -440,7 +446,7 @@ async function loadReleases() {
   const list = await gh(R('/releases?per_page=100'));
   for (const r of list) {
     if (!r.tag_name.startsWith('app-')) continue;
-    const id = r.tag_name.slice(4), out = {};
+    const id = r.tag_name.slice(4), out = {releaseId: r.id};
     for (const a of r.assets) {
       if (a.name === `${id}.apk`) out.apk = {url: a.browser_download_url, size: a.size, updated: a.updated_at};
       if (a.name === `${id}.aab`) out.aab = {url: a.browser_download_url, size: a.size, updated: a.updated_at};
@@ -464,6 +470,7 @@ function renderApps() {
         <div class="acts">
           <button class="btn small" onclick="openApp('${a.id}')">${canEdit() ? '✎ Edit' : '👁 Preview'}</button>
           ${rel.apk ? `<button class="btn small green" onclick="install('${a.id}')">📲 Install</button>` : ''}
+          ${canEdit() && rel.releaseId ? `<button class="btn small danger" onclick="deleteBuild('${a.id}')" title="Delete APK">🗑</button>` : ''}
         </div></div></div>`;
   }).join('') || '<div class="hint">No apps yet</div>';
   renderBuildSel();
@@ -509,6 +516,7 @@ function fillForm() {
   const c = cur.cfg; touched = {};
   for (const [id, p] of Object.entries(F)) $(id).value = getP(c, p) ?? '';
   $('clientId').readOnly = !cur.isNew;
+  $('dangerZone').hidden = !canEdit() || cur.isNew;
   document.querySelectorAll('#tab-edit input, #tab-edit select, #tab-edit button').forEach(e => { if (!['fullBleed'].includes(e.id)) e.disabled = !canEdit(); });
   $('editMsg').innerHTML = canEdit() ? '' : '<div class="msg info">View-only. Add a token in ⚙ to change apps.</div>';
   renderColors(); renderFeatures(); renderProducts(); renderImages();
@@ -690,13 +698,14 @@ async function save() {
     $('editMsg').innerHTML = `<div class="msg err">Save failed: ${esc(e.message)}</div>`; return false;
   } finally { $('saveBtn').disabled = false; }
 }
-async function commit(files, message) {
+async function commit(files, message, deletePaths = []) {
   const ref = await gh(R(`/git/ref/heads/${S.branch}`));
   const base = await gh(R(`/git/commits/${ref.object.sha}`));
-  const tree = await Promise.all(files.map(async f => {
+  const removed = deletePaths.map(path => ({path, mode:'100644', type:'blob', sha:null}));
+  const tree = removed.concat(await Promise.all(files.map(async f => {
     const blob = await gh(R('/git/blobs'), {method:'POST', body: JSON.stringify({content:f.content, encoding:f.encoding})});
     return {path:f.path, mode:'100644', type:'blob', sha:blob.sha};
-  }));
+  })));
   const t = await gh(R('/git/trees'), {method:'POST', body: JSON.stringify({base_tree: base.tree.sha, tree})});
   const c = await gh(R('/git/commits'), {method:'POST', body: JSON.stringify({message, tree:t.sha, parents:[ref.object.sha]})});
   await gh(R(`/git/refs/heads/${S.branch}`), {method:'PATCH', body: JSON.stringify({sha:c.sha})});
@@ -761,10 +770,13 @@ async function loadRuns() {
       if (running) active = true;
       const st = running ? run.status : run.conclusion;
       const mins = Math.round(((running ? Date.now() : new Date(run.updated_at)) - new Date(run.run_started_at || run.created_at)) / 60000);
-      html.push(`<div class="job"><div class="top"><b>${esc(run.display_title.replace(/\s*r[a-z0-9]+$/, ''))}</b><span class="badge b-${st}">${esc(st)}</span></div>
+      const title = run.display_title.split('\n')[0].replace(/\s*r[a-z0-9]+$/, '');
+      html.push(`<div class="job"><div class="top"><b>${esc(title)}</b><span class="badge b-${st}">${esc(st)}</span>
+          ${canEdit() && !running ? `<button class="btn small danger" onclick="deleteRun(${run.id})" title="Remove from history">🗑</button>` : ''}</div>
         <div class="hint">${ago(run.created_at)} · ${mins} min · <a href="${run.html_url}" target="_blank" rel="noopener">log</a></div>${jobsHtml}</div>`);
     }
     $('runs').innerHTML = html.join('') || '<div class="hint">No builds yet</div>';
+    $('clearRunsBtn').hidden = !canEdit() || !runs.some(x => x.status === 'completed');
     $('buildDot').innerHTML = active ? ' <span class="spin"></span>' : '';
     if (!active && runs[0] && runs[0].status === 'completed') { await loadReleases(); renderApps(); }
   } catch (e) {
@@ -772,6 +784,66 @@ async function loadRuns() {
   }
   // Poll fast while something is building; slowly otherwise (keeps view-only under the rate limit).
   runsTimer = setTimeout(async () => { if (active) await loadReleases().catch(() => {}); loadRuns(); }, active ? (canEdit() ? 10000 : 30000) : 120000);
+}
+
+// ---------------------------------------------------------------- delete
+function appName(id) { return apps.find(a => a.id === id)?.cfg?.appName || id; }
+function buildingNow(id) {
+  return [...document.querySelectorAll('#runs .badge.b-in_progress, #runs .badge.b-queued')].length > 0 &&
+         $('runs').innerText.includes(id);
+}
+async function removeRelease(id) {
+  const rel = releases[id];
+  if (rel?.releaseId) await gh(R(`/releases/${rel.releaseId}`), {method:'DELETE'});
+  try { await gh(R(`/git/refs/tags/app-${id}`), {method:'DELETE'}); } catch (e) { /* tag already gone */ }
+  delete releases[id];
+}
+async function deleteBuild(id) {
+  if (!canEdit() || !id) return;
+  if (!releases[id]?.releaseId) return alert('This app has no APK to delete.');
+  if (!confirm(`Delete the APK of "${appName(id)}"?\n\nThe app and its settings stay. Tap Build later to make a new APK. Anyone with the old link will no longer be able to download it.`)) return;
+  try {
+    await removeRelease(id);
+    renderApps();
+    if (cur?.id === id) $('editMsg').innerHTML = '<div class="msg ok">APK deleted ✓</div>';
+    else alert('APK deleted ✓');
+  } catch (e) { alert('Could not delete APK: ' + e.message); }
+}
+async function deleteApp(id) {
+  if (!canEdit() || !id || cur?.isNew) return;
+  if (buildingNow(id)) return alert('This app is building right now. Wait until the build finishes, then delete it.');
+  const typed = prompt(`This permanently removes "${appName(id)}": settings, logo and APK.\n\nType the client ID to confirm:\n${id}`);
+  if (typed === null) return;
+  if (typed.trim() !== id) return alert('Client ID did not match. Nothing was deleted.');
+  $('editMsg').innerHTML = '<div class="msg info"><span class="spin"></span> Deleting…</div>';
+  try {
+    const files = (await gh(R(`/contents/clients/${id}?ref=${S.branch}`))).filter(f => f.type === 'file').map(f => f.path);
+    if (files.length) await commit([], `Delete ${id} from Studio`, files);
+    if (releases[id]) await removeRelease(id);
+    apps = apps.filter(a => a.id !== id);
+    selected.delete(id); localStorage.setItem('wl_sel', JSON.stringify([...selected]));
+    cur = null; setDirty(false);
+    if (apps.length) openApp(apps[0].id, false);
+    renderApps(); showTab('apps');
+    $('setupMsg').innerHTML = `<div class="msg ok">"${esc(typed)}" deleted ✓</div>`;
+  } catch (e) {
+    $('editMsg').innerHTML = `<div class="msg err">Delete failed: ${esc(e.message)}</div>`;
+  }
+}
+async function deleteRun(runId) {
+  if (!canEdit() || !confirm('Remove this build from the history? (The APK is not affected.)')) return;
+  try { await gh(R(`/actions/runs/${runId}`), {method:'DELETE'}); loadRuns(); }
+  catch (e) { alert('Could not remove: ' + e.message); }
+}
+async function clearRuns() {
+  if (!canEdit() || !confirm('Remove all finished builds from the history? (APKs are not affected.)')) return;
+  $('clearRunsBtn').disabled = true;
+  try {
+    const r = await gh(R(`/actions/workflows/${WORKFLOW}/runs?per_page=100&status=completed`));
+    for (const run of r.workflow_runs || []) await gh(R(`/actions/runs/${run.id}`), {method:'DELETE'});
+    loadRuns();
+  } catch (e) { alert('Could not clear: ' + e.message); }
+  finally { $('clearRunsBtn').disabled = false; }
 }
 
 // ---------------------------------------------------------------- install
