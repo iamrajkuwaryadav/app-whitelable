@@ -37,3 +37,5 @@ Not tested: install on a real phone, the live Studio save/build/delete/colour-JS
 
 ## Next work (planned for 2026-12-16)
 Automate Play Store deployment with fastlane. The full plan and task list are in README.md, section "Play Store deployment automation (fastlane): plan". Start with one pilot client on the internal track.
+Per-client Play details are filled in the Studio's Play tab (added 2026-12-16): `clients/<id>/play.json` + `clients/<id>/play/feature-graphic.jpg`, `screenshot-N.jpg`. Next: make fastlane generate supply metadata from them.
+APK downloads on phones come from the Pages copy `/apk/<id>.apk` (pages.yml copies release APKs after each build) because the GitHub app hijacks github.com links.

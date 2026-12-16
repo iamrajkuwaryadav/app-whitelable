@@ -118,6 +118,15 @@
   .secret { -webkit-text-security:disc; font-family:ui-monospace,monospace !important; }
   .check { font-size:13px; margin:10px 0; } .check div { padding:3px 0; }
   .check .y { color:var(--ok); } .check .n { color:var(--err); } .check small { display:block; color:var(--muted); margin-left:20px; }
+  /* production (Play) */
+  textarea.ta { width:100%; padding:11px 12px; border:1px solid var(--line); border-radius:10px; font:inherit; font-size:15px; resize:vertical; }
+  .chips { display:flex; flex-wrap:wrap; gap:6px; } .chips label { display:flex; align-items:center; gap:6px; margin:0; padding:7px 10px; border:1px solid var(--line); border-radius:18px; color:var(--text); font-weight:500; font-size:13px; }
+  .bar { height:6px; border-radius:3px; background:#eef0f4; overflow:hidden; margin-top:5px; } .bar i { display:block; height:100%; background:var(--accent); }
+  .bar.full i { background:var(--ok); }
+  .shots { display:flex; gap:8px; overflow-x:auto; padding-bottom:6px; margin-bottom:8px; }
+  .shots div { position:relative; flex:none; } .shots img { height:150px; border-radius:8px; border:1px solid var(--line); display:block; }
+  .shots button { position:absolute; top:4px; right:4px; border:none; border-radius:50%; width:26px; height:26px; background:#000a; color:#fff; cursor:pointer; }
+  .miss { font-size:12px; color:var(--warn); margin-top:4px; }
   #qr svg { width:220px; height:220px; display:block; margin:0 auto; }
 
   /* desktop: edit + preview side by side */
@@ -245,6 +254,24 @@
     </div>
   </section>
 
+  <section id="tab-play" hidden>
+    <div id="playMsg"></div>
+    <div class="card">
+      <h2>Play Store: production details</h2>
+      <div class="hint" style="margin-bottom:10px">Fill these for every client that goes to Play Store. They are saved in GitHub as <code>clients/&lt;id&gt;/play.json</code> (images in <code>clients/&lt;id&gt;/play/</code>), and fastlane reads them from there.</div>
+      <div id="playList"><div class="hint"><span class="spin"></span> Loading…</div></div>
+    </div>
+    <div class="msg warn">Never type passwords, the keystore or the service-account JSON here. This repository is public. Those stay only on the build PC or in AWS.</div>
+    <div class="card">
+      <div class="f"><label>Client</label><select id="playApp" onchange="openPlay(this.value)"></select></div>
+      <div class="row" id="playCopyRow"><select id="playCopyFrom" style="flex:1"></select><button class="btn small" onclick="playCopy()">Copy common details</button></div>
+      <div class="hint">Copies the descriptions, release settings and policy answers (ads, age, data collected) from another client and swaps in this app's name. Package, version, title, contact, business details, URLs and images are not copied.</div>
+    </div>
+    <div id="playForm"></div>
+    <div id="playMsg2"></div>
+    <button class="btn primary block" id="playSaveBtn" onclick="playSave()">Save production details</button>
+  </section>
+
   <section id="tab-build" hidden>
     <div class="card">
       <h2>Build Android apps</h2>
@@ -266,6 +293,7 @@
   <button data-tab="edit"><b>✎</b>Edit<span class="dot" id="dirtyDot" hidden></span></button>
   <button data-tab="preview"><b>▯</b>Preview</button>
   <button data-tab="build"><b>⚙</b>Build<span id="buildDot"></span></button>
+  <button data-tab="play"><b>🚀</b>Play<span class="dot" id="playDot" hidden></span></button>
 </nav>
 
 <div class="modal" id="settings" hidden>
@@ -920,10 +948,11 @@ async function deleteApp(id) {
   if (typed.trim() !== id) return alert('Client ID did not match. Nothing was deleted.');
   $('editMsg').innerHTML = '<div class="msg info"><span class="spin"></span> Deleting…</div>';
   try {
-    const files = (await gh(R(`/contents/clients/${id}?ref=${S.branch}`))).filter(f => f.type === 'file').map(f => f.path);
+    const tree = await gh(R(`/git/trees/${S.branch}?recursive=1`));
+    const files = tree.tree.filter(f => f.type === 'blob' && f.path.startsWith(`clients/${id}/`)).map(f => f.path);
     if (files.length) await commit([], `Delete ${id} from Studio`, files);
     if (releases[id]) await removeRelease(id);
-    apps = apps.filter(a => a.id !== id);
+    apps = apps.filter(a => a.id !== id); delete play[id]; if (pcur === id) pcur = null;
     selected.delete(id); localStorage.setItem('wl_sel', JSON.stringify([...selected]));
     cur = null; setDirty(false);
     if (apps.length) openApp(apps[0].id, false);
@@ -1016,15 +1045,280 @@ function copyInstall() {
   navigator.clipboard?.writeText(u).then(() => alert('Link copied. Paste it in Chrome.'), () => prompt('Copy this link:', u));
 }
 
+
+// ---------------------------------------------------------------- production (Play Store details)
+// One file per client: clients/<id>/play.json, plus images in clients/<id>/play/.
+// Package name and version stay in config.json (the same fields as the Edit tab).
+// The repo is public, so nothing secret is ever asked for here.
+const PLAY_DATA = [['name','Name'],['email','Email'],['phone','Phone number'],['address','Address'],['financial','Orders / holdings'],['kyc','PAN / KYC'],['location','Location'],['deviceId','Device ID']];
+const PLAY = [
+  {sec:'App & version', open:true, fields:[
+    {k:'applicationId', label:'Package name', cfg:['android','applicationId'], req:1, hint:'Same as in Play Console. Can never change after the first upload.'},
+    {k:'versionName', label:'Version name', cfg:['android','versionName'], req:1, hint:'Shown to users, e.g. 1.0.1'},
+    {k:'versionCode', label:'Version code', cfg:['android','versionCode'], type:'number', req:1, bump:1, hint:'Must be higher than the last one uploaded to Play. Tap +1 before every release.'},
+  ]},
+  {sec:'Play Console', open:true, fields:[
+    {k:'account', label:'Published from', type:'select', opts:[['client',"Client's own Play account (recommended)"],['own','Our Play account']], def:'client', req:1},
+    {k:'developerName', label:'Developer name (as shown on Play)', req:1},
+    {k:'consoleEmail', label:'Play Console owner email', type:'email', hint:'Who to ask for access or invites'},
+    {k:'appCreated', label:'App created in Play Console', type:'check', req:1},
+    {k:'serviceAccountInvited', label:'Our service account invited (Release permission)', type:'check', req:1},
+    {k:'firstUploadDone', label:'First AAB uploaded by hand', type:'check', req:1},
+    {k:'track', label:'Release to', type:'select', opts:[['internal','Internal testing'],['alpha','Closed testing'],['beta','Open testing'],['production','Production']], def:'internal'},
+    {k:'rollout', label:'Production rollout %', type:'number', def:20, hint:'Start small (e.g. 20%) and raise it later'},
+    {k:'testers', label:'Tester emails (internal testing)', type:'textarea', rows:2, hint:'Comma separated. Add them in Play Console → Testing → Internal testing.'},
+  ]},
+  {sec:'Store listing', fields:[
+    {k:'language', label:'Default language', type:'select', opts:[['en-IN','English (India)'],['en-US','English (US)'],['hi-IN','Hindi']], def:'en-IN'},
+    {k:'title', label:'App title on Play', max:30, req:1, def:c => c.appName},
+    {k:'shortDescription', label:'Short description', max:80, req:1, def:c => c.tagline},
+    {k:'fullDescription', label:'Full description', type:'textarea', rows:7, max:4000, req:1},
+    {k:'category', label:'Category', type:'select', opts:[['FINANCE','Finance'],['BUSINESS','Business']], def:'FINANCE'},
+    {k:'contactEmail', label:'Contact email (public)', type:'email', req:1, def:c => c.branding?.supportEmail},
+    {k:'contactPhone', label:'Contact phone', def:c => c.branding?.supportPhone},
+    {k:'website', label:'Website', type:'url', def:c => c.branding?.website},
+    {k:'privacyPolicyUrl', label:'Privacy policy URL', type:'url', req:1, hint:'Must be a live web page. Required for every app.'},
+    {k:'releaseNotes', label:"What's new in this version", type:'textarea', rows:3, max:500, req:1},
+  ]},
+  {sec:'Graphics', graphics:true},
+  {sec:'Business & policy (App content)', fields:[
+    {k:'businessName', label:'Legal business name', req:1},
+    {k:'businessAddress', label:'Business address', type:'textarea', rows:2, req:1},
+    {k:'gstin', label:'GSTIN / company registration no.'},
+    {k:'financialLicense', label:'Licence / registration (if any)', hint:'e.g. SEBI / MCX / IBJA / BIS. Google may ask for proof for trading apps.'},
+    {k:'loginRequired', label:'Users must log in to use the app', type:'check', hint:'If yes, give Google a test login inside Play Console (App access). Never here.'},
+    {k:'containsAds', label:'App shows ads', type:'check'},
+    {k:'targetAge', label:'Target age', type:'select', opts:[['18+','18 and over'],['13+','13 and over']], def:'18+'},
+    {k:'dataCollected', label:'Data the app collects (Data safety form)', type:'multi', opts:PLAY_DATA, req:1},
+    {k:'deleteAccountUrl', label:'Account deletion URL', type:'url', hint:'Required by Play when users can create accounts'},
+  ]},
+];
+const PLAY_FIELDS = PLAY.flatMap(s => s.fields || []);
+// Per-client facts are never copied: identity, contact, business, URLs and Play Console progress.
+const PLAY_NOCOPY = ['applicationId','versionName','versionCode','title','contactEmail','contactPhone','website','consoleEmail','appCreated','serviceAccountInvited','firstUploadDone','testers',
+  'developerName','businessName','businessAddress','gstin','financialLicense','privacyPolicyUrl','deleteAccountUrl','account'];
+let play = {};       // id -> {data, files: {name: url}}
+let pcur = null;     // client open on the Play tab
+let pImgs = {};      // new images: file name -> data URL
+let pDel = [];       // image file names to delete
+let pDirty = false;
+let pOverride = null; // values to show instead of the saved ones (after "copy")
+
+async function loadPlay(id, force) {
+  if (play[id] && !force) return play[id];
+  const [j, dir] = await Promise.all([readFile(`clients/${id}/play.json`), readFile(`clients/${id}/play`)]);
+  const files = {};
+  for (const f of Array.isArray(dir) ? dir : []) if (f.type === 'file') files[f.name] = f.download_url;
+  return play[id] = {data: j ? JSON.parse(b64ToText(j.content)) : {}, files};
+}
+async function loadPlayAll() {
+  if (!apps.length) return;
+  try {
+    await Promise.all(apps.map(a => loadPlay(a.id)));
+    if (!pcur || !apps.some(a => a.id === pcur)) openPlay(cur?.id && apps.some(a => a.id === cur.id) ? cur.id : apps[0].id, true);
+    renderPlayList();
+  } catch (e) { $('playList').innerHTML = `<div class="msg err">${esc(e.message)}</div>`; }
+}
+const appCfg = id => apps.find(a => a.id === id)?.cfg || {};
+function playVal(id, f, data) {
+  if (f.cfg) return getP(appCfg(id), f.cfg) ?? '';
+  const d = data || play[id]?.data || {};
+  if (d[f.k] !== undefined) return d[f.k];
+  return typeof f.def === 'function' ? (f.def(appCfg(id)) ?? '') : (f.def ?? (f.type === 'multi' ? [] : f.type === 'check' ? false : ''));
+}
+const filled = (f, v) => f.type === 'check' ? v === true : f.type === 'multi' ? v.length > 0 : f.type === 'number' ? +v > 0 : String(v ?? '').trim() !== '';
+const shotNames = files => Object.keys(files).filter(n => /^screenshot-\d+\.(png|jpe?g)$/.test(n)).sort((a, b) => parseInt(a.slice(11)) - parseInt(b.slice(11)));
+function playStatus(id) {
+  const p = play[id]; if (!p) return null;
+  const missing = PLAY_FIELDS.filter(f => f.req && !filled(f, playVal(id, f))).map(f => f.label);
+  if (!p.files['feature-graphic.jpg']) missing.push('Feature graphic');
+  if (shotNames(p.files).length < 2) missing.push('2+ screenshots');
+  const total = PLAY_FIELDS.filter(f => f.req).length + 2;
+  return {missing, done: total - missing.length, total};
+}
+function renderPlayList() {
+  $('playList').innerHTML = apps.map(a => {
+    const c = a.cfg || {}, st = playStatus(a.id);
+    const pct = st ? Math.round(st.done / st.total * 100) : 0;
+    return `<div class="app ${pcur === a.id ? 'cur' : ''}" style="cursor:pointer" onclick="openPlay('${a.id}')">
+      <div class="info"><b>${esc(c.appName || a.id)}</b><small>${esc(c.android?.applicationId || '')} · v${esc(c.android?.versionName || '?')} (${esc(c.android?.versionCode ?? '?')})</small>
+        <div class="bar ${pct === 100 ? 'full' : ''}"><i style="width:${pct}%"></i></div>
+        <small>${st ? (st.missing.length ? `${st.done}/${st.total} ready · missing: ${esc(st.missing.slice(0, 3).join(', '))}${st.missing.length > 3 ? '…' : ''}` : '✓ Ready for Play Store') : 'Loading…'}</small></div></div>`;
+  }).join('');
+}
+function pFieldHtml(f, v) {
+  const id = 'p_' + f.k, star = f.req ? ' <span style="color:var(--err)">*</span>' : '';
+  const hint = f.hint ? `<div class="hint">${esc(f.hint)}</div>` : '';
+  const cnt = f.max ? `<div class="hint" id="pc_${f.k}"></div>` : '';
+  if (f.type === 'check') return `<label class="toggle" style="color:var(--text)"><span>${esc(f.label)}${star}${f.hint ? `<small class="hint" style="display:block;font-weight:400">${esc(f.hint)}</small>` : ''}</span><input type="checkbox" id="${id}" ${v ? 'checked' : ''}></label>`;
+  if (f.type === 'select') return `<div class="f"><label>${esc(f.label)}${star}</label><select id="${id}">${f.opts.map(([a, b]) => `<option value="${a}" ${a === v ? 'selected' : ''}>${esc(b)}</option>`).join('')}</select>${hint}</div>`;
+  if (f.type === 'multi') return `<div class="f"><label>${esc(f.label)}${star}</label><div class="chips">${f.opts.map(([a, b]) => `<label><input type="checkbox" data-multi="${f.k}" value="${a}" ${v.includes(a) ? 'checked' : ''}> ${esc(b)}</label>`).join('')}</div>${hint}</div>`;
+  if (f.type === 'textarea') return `<div class="f"><label>${esc(f.label)}${star}</label><textarea class="ta" id="${id}" rows="${f.rows || 4}" ${f.max ? `maxlength="${f.max}"` : ''}>${esc(v)}</textarea>${cnt}${hint}</div>`;
+  const input = `<input type="${f.type || 'text'}" id="${id}" value="${esc(v)}" ${f.max ? `maxlength="${f.max}"` : ''} autocapitalize="off">`;
+  return `<div class="f"><label>${esc(f.label)}${star}</label>${f.bump ? `<div class="row">${input}<button class="btn small" onclick="pBump()">+1</button></div>` : input}${cnt}${hint}</div>`;
+}
+function openPlay(id, quiet) {
+  if (pDirty && pcur && pcur !== id && !confirm('Discard unsaved production details?')) { $('playApp').value = pcur; return; }
+  pcur = id; pImgs = {}; pDel = []; pOverride = null; setPDirty(false);
+  $('playApp').innerHTML = apps.map(a => `<option value="${a.id}" ${a.id === id ? 'selected' : ''}>${esc(a.cfg?.appName || a.id)}</option>`).join('');
+  $('playCopyFrom').innerHTML = '<option value="">Copy from client…</option>' + apps.filter(a => a.id !== id).map(a => `<option value="${a.id}">${esc(a.cfg?.appName || a.id)}</option>`).join('');
+  $('playMsg2').innerHTML = '';
+  renderPlayForm();
+  renderPlayList();
+  if (!quiet) $('playApp').scrollIntoView({behavior:'smooth', block:'start'});
+}
+function renderPlayForm() {
+  const id = pcur, data = pOverride || play[id]?.data;
+  $('playForm').innerHTML = PLAY.map(s => `<details class="card" ${s.open ? 'open' : ''}><summary>${esc(s.sec)}</summary><div class="in">${
+    s.graphics ? `
+      <div class="f"><label>App icon 512×512</label><div class="hint">✓ Made automatically from the logo on the Edit tab.</div></div>
+      <div class="f"><label>Feature graphic 1024×500 <span style="color:var(--err)">*</span></label>
+        <div class="drop" onclick="$('pFeat').click()"><img id="pFeatImg" alt="" style="width:150px;height:73px;object-fit:cover;border-radius:8px"><div><b>Tap to choose</b><div class="hint">Any wide image. It is cropped to 1024×500 for you.</div></div></div>
+        <input type="file" id="pFeat" accept="image/*" hidden onchange="pPick(this, 'feature')"></div>
+      <div class="f"><label>Phone screenshots (2–8) <span style="color:var(--err)">*</span></label>
+        <div class="shots" id="pShots"></div>
+        <button class="btn small" onclick="$('pShot').click()">+ Add screenshots</button>
+        <input type="file" id="pShot" accept="image/*" multiple hidden onchange="pPick(this, 'shot')">
+        <div class="hint">Install the app, take screenshots on the phone, and add them here. Very tall ones are trimmed to Play's 2:1 limit.</div></div>`
+    : s.fields.map(f => pFieldHtml(f, playVal(id, f, data))).join('')}</div></details>`).join('');
+  renderPlayImages(); pCounts();
+  const ed = canEdit();
+  document.querySelectorAll('#tab-play input, #tab-play select, #tab-play textarea, #tab-play button').forEach(e => { if (e.id !== 'playApp') e.disabled = !ed; });
+  $('playCopyRow').hidden = !ed;
+  $('playMsg').innerHTML = ed ? '' : '<div class="msg info">View-only. Add a token in ⚙ to fill in production details.</div>';
+}
+function renderPlayImages() {
+  const files = play[pcur]?.files || {};
+  const feat = pImgs['feature-graphic.jpg'] || (!pDel.includes('feature-graphic.jpg') && files['feature-graphic.jpg']);
+  $('pFeatImg').src = feat || ''; $('pFeatImg').style.visibility = feat ? 'visible' : 'hidden';
+  const shots = shotNames({...files, ...pImgs}).filter(n => !pDel.includes(n));
+  $('pShots').innerHTML = shots.map(n => `<div><img src="${pImgs[n] || files[n]}" alt=""><button onclick="pRemove('${n}')" ${canEdit() ? '' : 'disabled'}>✕</button></div>`).join('') || '<div class="hint">No screenshots yet</div>';
+}
+function pCounts() {
+  for (const f of PLAY_FIELDS) if (f.max && $('pc_' + f.k)) $('pc_' + f.k).textContent = `${$('p_' + f.k).value.length} / ${f.max}`;
+}
+function setPDirty(d) { pDirty = d; $('playDot').hidden = !d; }
+document.addEventListener('input', e => { if (e.target.closest('#playForm')) { setPDirty(true); pCounts(); } });
+document.addEventListener('change', e => { if (e.target.closest('#playForm') && e.target.type !== 'file') setPDirty(true); });
+function pBump() { $('p_versionCode').value = parseInt($('p_versionCode').value || '0', 10) + 1; setPDirty(true); }
+function pRemove(name) {
+  if (pImgs[name]) delete pImgs[name]; else pDel.push(name);
+  setPDirty(true); renderPlayImages();
+}
+const loadImg = file => new Promise((ok, bad) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => bad(new Error('Not an image: ' + file.name)); i.src = URL.createObjectURL(file); });
+function cropTo(img, w, h, outW, outH) {
+  // centre crop of the source to w:h, drawn at outW×outH, saved as JPEG (Play wants no alpha)
+  const r = w / h; let sw = img.width, sh = img.height;
+  if (sw / sh > r) sw = sh * r; else sh = sw / r;
+  const c = document.createElement('canvas'); c.width = outW; c.height = outH;
+  const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, outW, outH);
+  x.drawImage(img, (img.width - sw) / 2, (img.height - sh) / 2, sw, sh, 0, 0, outW, outH);
+  return c.toDataURL('image/jpeg', 0.9);
+}
+async function pPick(input, kind) {
+  const list = [...input.files]; input.value = '';
+  try {
+    if (kind === 'feature') {
+      if (!list[0]) return;
+      pImgs['feature-graphic.jpg'] = cropTo(await loadImg(list[0]), 1024, 500, 1024, 500);
+      pDel = pDel.filter(n => n !== 'feature-graphic.jpg');
+    } else {
+      const files = play[pcur]?.files || {};
+      let used = shotNames({...files, ...pImgs}).filter(n => !pDel.includes(n));
+      let next = Math.max(0, ...shotNames({...files, ...pImgs}).map(n => parseInt(n.slice(11)))) + 1;
+      for (const f of list) {
+        if (used.length >= 8) { alert('Play allows 8 phone screenshots. Remove one first.'); break; }
+        const img = await loadImg(f);
+        const lo = Math.min(img.width, img.height), hi = Math.max(img.width, img.height);
+        if (lo < 320) { alert(`${f.name} is too small (min 320 px).`); continue; }
+        // Play: each side 320–3840 px and the long side at most twice the short side
+        const portrait = img.height >= img.width, ratio = Math.min(hi / lo, 2);
+        let s = Math.min(1, 3840 / (lo * ratio));
+        const cw = Math.round((portrait ? lo : lo * ratio) * s), ch = Math.round((portrait ? lo * ratio : lo) * s);
+        const name = `screenshot-${next++}.jpg`;
+        pImgs[name] = cropTo(img, cw, ch, cw, ch); used.push(name);
+      }
+    }
+    setPDirty(true); renderPlayImages();
+  } catch (e) { alert(e.message); }
+}
+function pCollect() {
+  const data = {...(play[pcur]?.data || {})}, cfgVals = {};
+  for (const f of PLAY_FIELDS) {
+    let v;
+    if (f.type === 'check') v = $('p_' + f.k).checked;
+    else if (f.type === 'multi') v = [...document.querySelectorAll(`[data-multi="${f.k}"]:checked`)].map(e => e.value);
+    else if (f.type === 'number') v = parseInt($('p_' + f.k).value || '0', 10);
+    else v = $('p_' + f.k).value.trim();
+    if (f.cfg) cfgVals[f.k] = v; else data[f.k] = v;
+  }
+  return {data, cfgVals};
+}
+async function playCopy() {
+  const src = $('playCopyFrom').value;
+  if (!src) return alert('Choose a client to copy from.');
+  const s = await loadPlay(src), from = appCfg(src), to = appCfg(pcur);
+  const swap = v => typeof v !== 'string' ? v : [[from.appName, to.appName], [from.shortName, to.shortName]]
+    .filter(([a, b]) => a && b).reduce((t, [a, b]) => t.split(a).join(b), v);
+  const {data} = pCollect();
+  for (const f of PLAY_FIELDS) if (!f.cfg && !PLAY_NOCOPY.includes(f.k) && s.data[f.k] !== undefined) data[f.k] = Array.isArray(s.data[f.k]) ? [...s.data[f.k]] : swap(s.data[f.k]);
+  pOverride = data; renderPlayForm(); setPDirty(true);
+  $('playMsg2').innerHTML = `<div class="msg info">Copied from ${esc(from.appName || src)}. Check the text, then tap Save.</div>`;
+}
+async function playSave() {
+  if (!canEdit() || !pcur) return;
+  const id = pcur, {data, cfgVals} = pCollect();
+  const errs = [];
+  if (!/^[a-zA-Z][a-zA-Z0-9_]*(\.[a-zA-Z][a-zA-Z0-9_]*)+$/.test(cfgVals.applicationId)) errs.push('Package name must look like com.company.app');
+  if (!cfgVals.versionName) errs.push('Version name is required');
+  if (!(cfgVals.versionCode > 0)) errs.push('Version code must be a positive number');
+  const dup = apps.find(a => a.id !== id && a.cfg?.android?.applicationId === cfgVals.applicationId);
+  if (dup) errs.push(`Package ${cfgVals.applicationId} is already used by ${dup.id}`);
+  for (const k of ['contactEmail', 'consoleEmail']) if (data[k] && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(data[k])) errs.push(`${PLAY_FIELDS.find(f => f.k === k).label}: not a valid email`);
+  for (const k of ['privacyPolicyUrl', 'website', 'deleteAccountUrl']) if (data[k] && !/^https?:\/\/\S+\.\S+/.test(data[k])) errs.push(`${PLAY_FIELDS.find(f => f.k === k).label}: must start with https://`);
+  if (errs.length) { $('playMsg2').innerHTML = `<div class="msg err">${errs.map(esc).join('\n')}</div>`; return; }
+  if (dirty && cur?.id === id && !confirm('This app also has unsaved changes on the Edit tab. Save production details anyway? (The Edit tab keeps its changes.)')) return;
+  $('playSaveBtn').disabled = true; $('playMsg2').innerHTML = '<div class="msg info"><span class="spin"></span> Saving to GitHub…</div>';
+  try {
+    data.updated = new Date().toISOString();
+    const files = [{path:`clients/${id}/play.json`, content: JSON.stringify(data, null, 2) + '\n', encoding:'utf-8'}];
+    const a = apps.find(x => x.id === id), cfg = structuredClone(a.cfg);
+    const cfgChanged = ['applicationId', 'versionName', 'versionCode'].some(k => cfg.android[k] !== cfgVals[k]);
+    if (cfgChanged) {
+      Object.assign(cfg.android, cfgVals); cfg.ios = {bundleId: cfg.android.applicationId};
+      files.push({path:`clients/${id}/config.json`, content: JSON.stringify(cfg, null, 2) + '\n', encoding:'utf-8'});
+    }
+    for (const [name, url] of Object.entries(pImgs)) files.push({path:`clients/${id}/play/${name}`, content:url.split(',')[1], encoding:'base64'});
+    await commit(files, `Update Play Store details for ${id} from Studio`, pDel.map(n => `clients/${id}/play/${n}`));
+    const p = play[id];
+    p.data = data; for (const n of pDel) delete p.files[n]; Object.assign(p.files, pImgs);
+    if (cfgChanged) {
+      a.cfg = cfg;
+      if (cur?.id === id) {   // keep the Edit tab in step so its next save doesn't undo this
+        cur.cfg.android = {...cfg.android}; cur.cfg.ios = {...cfg.ios};
+        for (const k of ['applicationId', 'versionName', 'versionCode']) $(k).value = cfg.android[k];
+      }
+      renderApps();
+    }
+    pImgs = {}; pDel = []; pOverride = null; setPDirty(false);
+    renderPlayForm(); renderPlayList();
+    const st = playStatus(id);
+    $('playMsg2').innerHTML = `<div class="msg ok">Saved ✓ ${st.missing.length ? `Still missing: ${esc(st.missing.join(', '))}` : 'Everything Play Store needs is filled in.'}</div>`;
+  } catch (e) {
+    $('playMsg2').innerHTML = `<div class="msg err">Save failed: ${esc(e.message)}</div>`;
+  } finally { $('playSaveBtn').disabled = false; }
+}
+
 // ---------------------------------------------------------------- tabs
 function showTab(t) {
   document.querySelectorAll('nav.tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
   document.querySelectorAll('main > section').forEach(s => s.hidden = s.id !== 'tab-' + t);
   window.scrollTo(0, 0);
   if (t === 'build') loadRuns();
+  if (t === 'play') loadPlayAll();
 }
 document.querySelectorAll('nav.tabs button').forEach(b => b.onclick = () => showTab(b.dataset.tab));
-window.addEventListener('beforeunload', e => { if (dirty) { e.preventDefault(); e.returnValue = ''; } });
+window.addEventListener('beforeunload', e => { if (dirty || pDirty) { e.preventDefault(); e.returnValue = ''; } });
 
 boot();
 </script>

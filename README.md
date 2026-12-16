@@ -168,6 +168,29 @@ For one client, `fastlane android deploy client:<id> track:<track>`:
    builds a release-signed **AAB**,
 3. uploads it with `upload_to_play_store` (`supply`) to the chosen track.
 
+### 0. Collect each client's Play details in the Studio (Play tab)
+
+The Studio's **🚀 Play** tab holds one form per client with everything Play
+Console asks for. It shows a progress bar per client and the items still missing.
+
+| Section | Fields | Saved in |
+|---|---|---|
+| App & version | package name, version name, version code (+1) | `clients/<id>/config.json` |
+| Play Console | published from (client's or our account), developer name, owner email, app created ✓, service account invited ✓, first AAB uploaded ✓, track, rollout %, testers | `clients/<id>/play.json` |
+| Store listing | language, title (30), short (80) and full (4000) description, category, contact email/phone, website, privacy policy URL, what's new (500) | `clients/<id>/play.json` |
+| Graphics | feature graphic (auto-cropped to 1024×500), 2–8 phone screenshots (trimmed to the 2:1 limit); the 512 icon comes from the logo | `clients/<id>/play/*.jpg` |
+| Business & policy | legal name, address, GSTIN, licence, login needed, ads, target age, data collected, account deletion URL | `clients/<id>/play.json` |
+
+"Copy common details" copies descriptions and policy answers from another
+client and swaps in the app name, which speeds up adding many clients.
+**No secrets here**: the repo is public. Keystores, passwords and the
+service-account JSON stay on the build machine or in AWS.
+
+Next code step: fastlane reads `play.json` and the images to write `supply`
+metadata (`title.txt`, `short_description.txt`, `full_description.txt`,
+`changelogs/<versionCode>.txt`, `images/featureGraphic`, `phoneScreenshots`),
+then uploads it together with the AAB.
+
 ### 1. What we need: checklist
 
 **Tools (on the build machine or CI runner)**
