@@ -289,13 +289,15 @@
     <div class="hint" id="instMeta" style="margin-bottom:12px"></div>
     <div class="msg warn" id="instInApp" hidden style="text-align:left">This page is open inside another app (WhatsApp, Gmail, Instagram…), and those can't download APKs.<br>
       <a class="btn small dark" id="instChrome" href="#" style="margin-top:8px">Open in Chrome</a></div>
-    <a class="btn green block" id="instLink" href="#" rel="noopener">⬇ Download APK</a>
+    <a class="btn green block" id="instLink" href="#" rel="noopener">⬇ Download APK (opens Chrome)</a>
+    <div class="hint" id="instDirectRow" hidden style="margin-top:6px">No Chrome? <a id="instDirect" href="#" rel="noopener">Download here instead</a></div>
     <ol style="text-align:left;font-size:13px;color:var(--muted);padding-left:20px;margin:12px 0">
-      <li>Tap <b>Download APK</b> and wait until it finishes (see the notification bar).</li>
+      <li>Tap <b>Download APK</b>. It opens in full Chrome; wait until it finishes (see the notification bar).</li>
       <li>If Chrome says <b>"File might be harmful"</b>, tap <b>Download anyway</b>. If you skip this, nothing gets saved.</li>
       <li>Tap <b>Open</b> in the notification, or Chrome ⋮ → <b>Downloads</b> → the APK.</li>
       <li>If asked, allow <b>Install unknown apps</b> for Chrome, go back, and tap <b>Install</b>.</li>
     </ol>
+    <div class="msg warn" style="text-align:left;font-size:13px">Stuck at <b>100% "Downloading…"</b> in a small window (X and ⌄ at the top)? That is a mini-browser inside another app and it can't finish APK downloads. Tap ⋮ → <b>Open in Chrome</b>, then download again.</div>
     <div class="row"><button class="btn small" style="flex:1" onclick="copyInstall()">Copy link</button></div>
     <div class="hint" style="margin:14px 0 8px">Or scan with another phone:</div>
     <div id="qr"></div>
@@ -956,9 +958,15 @@ function install(id) {
   const inApp = /\bwv\)|FBAN|FBAV|Instagram|WhatsApp|Line\/|GSA\/|Snapchat|; wv/i.test(navigator.userAgent);
   const isAndroid = /Android/i.test(navigator.userAgent);
   $('instInApp').hidden = !(inApp && isAndroid);
-  const toChrome = u => `intent://${u.replace(/^https?:\/\//, '')}#Intent;scheme=https;package=com.android.chrome;end`;
+  // On Android, always hand the APK to full Chrome. A Chrome "Custom Tab" (opened from
+  // WhatsApp/Telegram/Gmail/GitHub app links, same user agent as Chrome so it can't be
+  // detected) can't show the "Download anyway" prompt for APKs, so the download sits at
+  // 100% "Downloading…" forever. The fallback URL keeps it working without Chrome.
+  const toChrome = u => `intent://${u.replace(/^https?:\/\//, '')}#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url=${encodeURIComponent(u)};end`;
   $('instChrome').href = toChrome(location.href);
-  if (inApp && isAndroid) $('instLink').href = toChrome(rel.url);
+  if (isAndroid) $('instLink').href = toChrome(rel.url);
+  $('instDirect').href = rel.url;
+  $('instDirectRow').hidden = !isAndroid;
   try { const q = qrcode(0, 'M'); q.addData(rel.url); q.make(); $('qr').innerHTML = q.createSvgTag({cellSize:5, margin:2, scalable:true}); }
   catch (_) { $('qr').innerHTML = `<div class="hint">${esc(rel.url)}</div>`; }
   $('installModal').hidden = false;
