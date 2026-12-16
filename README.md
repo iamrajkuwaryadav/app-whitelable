@@ -213,8 +213,9 @@ fastlane uses it automatically:
 **Tools (on the build machine or CI runner)**
 | Need | Notes |
 |---|---|
-| Ruby 3.x + Bundler | Windows: `choco install ruby` or RubyInstaller+DevKit. CI: `ruby/setup-ruby@v1`. |
-| fastlane | `cd android && bundle install`. The version is pinned in `android/Gemfile.lock` after the first install. Commit that file. |
+| Ruby 3.x + Bundler | Windows: `winget install RubyInstallerTeam.RubyWithDevKit.3.3` (installed on the dev PC: Ruby 3.3.13 in `C:\Ruby33-x64`; fastlane warns it will soon need 3.4). CI: `ruby/setup-ruby@v1`. Set `LANG=en_US.UTF-8` to silence the locale warning. |
+| fastlane | `cd android && bundle config set --local path vendor/bundle && bundle install`. Pinned in `android/Gemfile.lock` (fastlane 2.243.0, includes the `x86_64-linux` platform for CI). |
+| Android SDK **cmdline-tools** | Needed for AAB builds: without it `flutter build appbundle` fails with "failed to strip debug symbols". Installed in `%LOCALAPPDATA%\Android\Sdk\cmdline-tools\latest`. |
 | Flutter 3.47, Java 17 | Same as the current build. |
 | `keytool` | Ships with Java. Used to create upload keys. |
 
@@ -293,7 +294,7 @@ Success means the build appears in Play Console → Internal testing (as a
    `whitelabel.dart play-metadata` → `supply`.
 6. **Target SDK:** confirm that the app's `targetSdk` meets Play's current
    minimum before the first upload.
-7. Commit `android/Gemfile.lock`. Add `clients/*/signing/` checks to CI so a
+7. ~~Commit `android/Gemfile.lock`~~ **done**. Add `clients/*/signing/` checks to CI so a
    key can never be committed.
 
 ### 6. Track and release strategy

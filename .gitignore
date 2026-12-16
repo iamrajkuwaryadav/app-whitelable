@@ -58,3 +58,9 @@ app.*.map.json
 *.keystore
 # ...except the throw-away CI debug key (see ci/README.md)
 !/ci/demo-debug.keystore
+
+# fastlane / bundler (android/)
+/android/.bundle/
+/android/vendor/
+/android/fastlane/report.xml
+/android/fastlane/README.md
