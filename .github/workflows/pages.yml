@@ -4,8 +4,9 @@
 # taken over by the app and its mini browser never finishes an APK download.
 # Runs again after every "Build apps" run so the copies stay current.
 # One-time: Settings → Pages → Source: "GitHub Actions".
-# If a deploy fails with "No artifacts named github-pages", it was a GitHub
-# hiccup: re-run it from the Actions tab.
+# "No artifacts named github-pages" is a GitHub hiccup between upload and
+# deploy: the site is built in one job and deployed in the next (GitHub's own
+# pattern), and the deploy retries once. If it still fails, re-run it.
 name: Studio site
 on:
   push:
@@ -26,11 +27,8 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  deploy:
+  build:
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/configure-pages@v5
@@ -48,5 +46,19 @@ jobs:
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site
-      - id: deployment
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.first.outputs.page_url || steps.retry.outputs.page_url }}
+    steps:
+      - id: first
+        uses: actions/deploy-pages@v4
+        continue-on-error: true
+      - if: steps.first.outcome == 'failure'
+        run: sleep 30
+      - id: retry
+        if: steps.first.outcome == 'failure'
         uses: actions/deploy-pages@v4
