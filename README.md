@@ -8,6 +8,7 @@ splash, colour theme and AWS JSON config, and its own Play Store listing.
 - **Mobile Studio (no laptop needed):** https://iamrajkuwaryadav.github.io/app-whitelable/
 - **Built APKs:** [Releases](https://github.com/iamrajkuwaryadav/app-whitelable/releases)
 - **Detailed guide:** [WHITELABEL.md](WHITELABEL.md)
+- **Process overview for management (flow diagrams + status email):** [docs/white-label-flow.md](docs/white-label-flow.md)
 
 > **Status:** demo-ready POC. Android APKs build on GitHub and install on
 > phones. Play Store publishing still needs the steps in
