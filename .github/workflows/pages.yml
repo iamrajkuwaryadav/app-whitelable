@@ -1,4 +1,8 @@
-# Publishes the mobile Studio (studio-web/) to GitHub Pages.
+# Publishes the mobile Studio (studio-web/) to GitHub Pages, together with a
+# copy of every app's latest APK at /apk/<client>.apk. Phones download from
+# that copy: on a phone with the GitHub app installed, github.com links are
+# taken over by the app and its mini browser never finishes an APK download.
+# Runs again after every "Build apps" run so the copies stay current.
 # One-time: Settings → Pages → Source: "GitHub Actions".
 # If a deploy fails with "No artifacts named github-pages", it was a GitHub
 # hiccup: re-run it from the Actions tab.
@@ -7,6 +11,9 @@ on:
   push:
     branches: [main]
     paths: ["studio-web/**", ".github/workflows/pages.yml"]
+  workflow_run:
+    workflows: ["Build apps"]
+    types: [completed]
   workflow_dispatch:
 
 permissions:
@@ -27,8 +34,19 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/configure-pages@v5
+      - name: Copy the Studio and the latest APKs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p site/apk
+          cp -r studio-web/. site/
+          for tag in $(gh release list -R "$GITHUB_REPOSITORY" --limit 200 --json tagName -q '.[].tagName' | grep '^app-'); do
+            id=${tag#app-}
+            gh release download "$tag" -R "$GITHUB_REPOSITORY" -p "$id.apk" -D site/apk --clobber || echo "no APK for $id"
+          done
+          ls -la site/apk
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: studio-web
+          path: site
       - id: deployment
         uses: actions/deploy-pages@v4
