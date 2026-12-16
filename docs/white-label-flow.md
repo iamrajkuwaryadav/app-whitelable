@@ -106,7 +106,74 @@ Steps 1–4 work today. Steps 5–7 are the Play Store work currently in progres
 
 ---
 
-## 6. Status email
+## 6. Running on the company's internal GitHub (GitHub Enterprise Server)
+
+The company hosts GitHub on its own network (GitHub Enterprise Server, "GHES"). Most of the system works there unchanged. The parts that depend on GitHub's public cloud need the changes below.
+
+### 6.1 Target setup on the company network
+
+```mermaid
+flowchart LR
+    ST["Studio<br/>internal web server<br/>or Local Studio"] -- "REST API<br/>https://HOST/api/v3" --> GH[("Company GitHub<br/>(GHES) repo")]
+    GH -- "job" --> RN["Self-hosted runner (new)<br/>Linux: Java 17,<br/>Android SDK, Flutter"]
+    RN -- "packages via<br/>internet / proxy" --> NET["pub.dev, Maven"]
+    RN -- "APK" --> REL["GHES Release<br/>internal link"]
+    REL -- "office Wi-Fi / VPN" --> PH["Test phones"]
+    RN -- "AWS role / keys" --> AWS[("AWS Secrets Manager")]
+    RN -- "fastlane upload<br/>(internet)" --> GP["Google Play"]
+```
+
+### 6.2 What works without changes
+
+| Component | Why it works |
+|---|---|
+| App code (`lib/`) and client folders (`clients/<id>/`) | Plain git and Flutter; no dependency on github.com |
+| `tool/whitelabel.dart` (new, validate, apply, build, build-all, play-metadata) | Runs on any machine with Flutter |
+| Local Studio (`dart run tool/studio.dart --lan --password <pw>`) | Runs on a laptop and is reachable from phones on the office Wi-Fi |
+| This document | GHES renders Markdown and Mermaid diagrams (recent GHES versions) |
+| Repository privacy | A GHES repository is internal by default, which resolves the "make the repo private" item |
+| Build cost | Self-hosted runners do not use paid GitHub Actions minutes |
+
+### 6.3 What must change
+
+| Component | Today | On the company network | Work needed |
+|---|---|---|---|
+| Mobile Studio API address | Fixed to `https://api.github.com` | `https://<company-github-host>/api/v3` | Code change: add a "GitHub server URL" field in Studio Settings |
+| Studio hosting | GitHub Pages on github.io | GHES Pages (if the admin enables it) or any internal web server | Admin setting, or copy `studio-web/index.html` to an internal server |
+| Build machine | GitHub cloud runner (`runs-on: ubuntu-latest`) | Not available on GHES | Register a **self-hosted Linux runner** and change `runs-on` to `[self-hosted, linux]` |
+| Actions used in workflows (`actions/checkout`, `actions/setup-java`, `subosito/flutter-action`, Pages actions) | Downloaded from github.com | Must be available on GHES | Admin enables **GitHub Connect** or syncs the actions with the `actions-sync` tool; alternatively pre-install Flutter and Java on the runner |
+| Package downloads during build | Direct internet | Runner needs outbound access | Allow pub.dev, Maven/Google repositories and Flutter downloads, directly or through the company proxy |
+| APK download links | Public github.io and github.com links | Internal links only | Phones must be on office Wi-Fi or VPN; external clients receive the APK separately or through Play internal testing. Update the link in `build-apps.yml` to use `$GITHUB_SERVER_URL` |
+| AWS login from the workflow | OIDC (planned) | **Does not work**: AWS must reach the GitHub server's OIDC endpoint, which is private | Run the runner on AWS EC2 with an IAM instance role (recommended), or store AWS access keys as runner secrets |
+| Play Store upload (fastlane) | Planned | Runner needs internet access to Google Play and AWS | Network rule for `googleapis.com` and AWS endpoints |
+
+### 6.4 Step-by-step migration
+
+1. **Confirm with IT** (see 6.5) that Actions, a runner and internet access are available.
+2. **Create the repository** on the company GitHub and push the code:
+   ```bash
+   git remote add company https://<company-github-host>/<org>/app-whitelable.git
+   git push company main
+   ```
+3. **Set up the self-hosted runner:** a Linux machine (preferably an AWS EC2 instance with an IAM role) with Java 17, Android SDK and Flutter 3.47. Register it under *Repository → Settings → Actions → Runners → New self-hosted runner*.
+4. **Update the workflows:** change `runs-on` to `[self-hosted, linux]`, use `$GITHUB_SERVER_URL` for release links, and replace the AWS OIDC step with the runner's IAM role.
+5. **Update the Mobile Studio:** add the "GitHub server URL" setting, then host the Studio on GHES Pages or an internal web server. Create a fine-grained (or classic) token on the company GitHub with repository Contents and Actions access.
+6. **Pilot build:** build one client (`goldline`) from the Studio and install it on a phone connected to the office Wi-Fi.
+7. **Pilot Play upload:** run fastlane for the same client to the Play internal testing track.
+8. **Roll out** to the remaining clients in batches.
+
+### 6.5 Questions for the IT / GitHub admin
+
+1. Which GHES version is installed, and are GitHub Actions enabled?
+2. Can we register a self-hosted Linux runner (on-premises or on AWS EC2)?
+3. Will the runner have internet access, directly or through a proxy, to pub.dev, Maven, Google Play and AWS?
+4. Is GitHub Connect enabled (to use public actions), or should we sync the required actions?
+5. Is GitHub Pages enabled, or is there an internal web server for the Studio?
+6. Can phones on the office Wi-Fi or VPN reach the GHES server to download APKs?
+
+---
+
+## 7. Status email
 
 > **Subject:** White-Label Bullion App: How We Convert One App into Many Client Apps (Status and Next Steps)
 >
@@ -140,6 +207,9 @@ Steps 1–4 work today. Steps 5–7 are the Play Store work currently in progres
 > - Access to AWS Secrets Manager for the signing keys
 > - Agreement that each client opens its own Play Console organization account (USD 25 one-time)
 > - One pilot client for the first Play Store upload
+>
+> **Company GitHub**
+> The system can run on our internal GitHub Enterprise Server. This requires a self-hosted build runner with internet access (for packages, Google Play and AWS), a configurable server address in the Studio, and internal hosting for the Studio. Section 6 of the document lists the steps and the questions for IT.
 >
 > **Next step**
 > A fastlane pilot with one client on the Play internal testing track.
