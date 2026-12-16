@@ -7,6 +7,9 @@
 //   dart run tool/whitelabel.dart build <id> [--apk] [--arm64]  (apply + release build;
 //                                       --arm64: APK for 64-bit phones only, ~1/3 the size)
 //   dart run tool/whitelabel.dart build-all [--apk]        (every client, keeps going on failure)
+//   dart run tool/whitelabel.dart play-metadata <id> [--strict]
+//                                       (Play listing files for fastlane supply, from
+//                                        clients/<id>/play.json -> build_wl/<id>/metadata/android)
 //
 // Per client (clients/<id>/):
 //   config.json                 required - name, package, theme, products, features, aws
@@ -15,6 +18,9 @@
 //   logo.png                    optional - in-app + splash logo (square)
 //   signing/keystore.jks        optional - Play upload key (git-ignored)
 //   signing/key.properties      optional - storePassword / keyAlias / keyPassword
+//   play.json                   optional - Play Store details (the Studio's Play tab)
+//   play/feature-graphic.jpg    optional - 1024x500 Play feature graphic
+//   play/screenshot-N.jpg       optional - phone screenshots for Play
 // Missing images are generated from the theme colours so a new client can
 // be built from config.json alone.
 
@@ -46,6 +52,8 @@ Future<void> main(List<String> args) async {
         await _build(_requireId(rest), apk: rest.contains('--apk'), arm64: rest.contains('--arm64'));
       case 'build-all':
         await _buildAll(apk: rest.contains('--apk'), arm64: rest.contains('--arm64'));
+      case 'play-metadata':
+        _playMetadata(_requireId(rest), strict: rest.contains('--strict'));
       default:
         _usage();
     }
@@ -62,7 +70,8 @@ White-label tool
   validate [<id>]                       check one / all configs
   apply <id>                            switch workspace to client
   build <id> [--apk] [--arm64]          apply + flutter build (aab by default)
-  build-all [--apk]                     build every client''');
+  build-all [--apk]                     build every client
+  play-metadata <id> [--strict]         Play listing files for fastlane (from play.json)''');
 
 class _WlError implements Exception {
   _WlError(this.message);
@@ -311,6 +320,142 @@ String _propEscape(String s) => s.runes.map((r) {
     }).join();
 
 String _slash(String p) => p.replaceAll('\\', '/');
+
+// ---------------------------------------------------------------- play metadata
+
+// Writes the Play Store listing in fastlane `supply` layout, from
+// clients/<id>/play.json (filled in the Studio's Play tab) and config.json:
+//
+//   build_wl/<id>/metadata/android/
+//     default_language.txt  contact_email.txt  contact_phone.txt  contact_website.txt
+//     <lang>/title.txt  short_description.txt  full_description.txt
+//     <lang>/changelogs/<versionCode>.txt
+//     <lang>/images/icon.png  featureGraphic.jpg  phoneScreenshots/1.jpg …
+//   build_wl/<id>/play-console-forms.txt   (answers for the forms the API can't fill)
+//
+// Returns the metadata folder. With [strict], any missing or too-long field is an error.
+String _playMetadata(String id, {bool strict = false}) {
+  final c = _readConfig(id);
+  final src = '$clientsDir/$id';
+  final pf = File('$src/play.json');
+  if (!pf.existsSync()) {
+    throw _WlError('No $src/play.json. Fill in the Play tab in the Studio for "$id" first.');
+  }
+  final Map<String, dynamic> p;
+  try {
+    p = jsonDecode(pf.readAsStringSync()) as Map<String, dynamic>;
+  } on FormatException catch (e) {
+    throw _WlError('$id/play.json is not valid JSON: ${e.message}');
+  }
+  final android = c['android'] as Map<String, dynamic>;
+  final versionCode = android['versionCode'];
+  String str(String k) => (p[k] ?? '').toString().trim();
+
+  // --- check
+  final problems = <String>[];
+  void need(String k, String label, {int? max}) {
+    final v = str(k);
+    if (v.isEmpty) problems.add('$label is empty');
+    if (max != null && v.length > max) problems.add('$label is ${v.length} characters (Play max $max)');
+  }
+
+  need('title', 'Title', max: 30);
+  need('shortDescription', 'Short description', max: 80);
+  need('fullDescription', 'Full description', max: 4000);
+  need('releaseNotes', "What's new", max: 500);
+  need('contactEmail', 'Contact email');
+  need('privacyPolicyUrl', 'Privacy policy URL');
+  final shotRe = RegExp(r'screenshot-(\d+)\.(png|jpe?g)$');
+  final playDir = Directory('$src/play');
+  final shots = playDir.existsSync()
+      ? (playDir.listSync().whereType<File>().where((f) => shotRe.hasMatch(f.path)).toList()
+        ..sort((a, b) => _shotNo(a.path).compareTo(_shotNo(b.path))))
+      : <File>[];
+  final feature = ['jpg', 'jpeg', 'png']
+      .map((e) => File('$src/play/feature-graphic.$e'))
+      .where((f) => f.existsSync())
+      .firstOrNull;
+  if (feature == null) problems.add('Feature graphic is missing');
+  if (shots.length < 2) problems.add('Needs at least 2 phone screenshots (has ${shots.length})');
+  if (shots.length > 8) problems.add('Play allows 8 phone screenshots (has ${shots.length}); the first 8 are used');
+  if (problems.isNotEmpty) {
+    final msg = '$id: Play details not complete:\n    ${problems.join('\n    ')}';
+    if (strict) throw _WlError(msg);
+    stdout.writeln('⚠ $msg');
+  }
+
+  // --- write
+  final lang = str('language').isEmpty ? 'en-IN' : str('language');
+  final root = Directory('$outDir/$id/metadata/android');
+  if (root.existsSync()) root.deleteSync(recursive: true);
+  final loc = '${root.path}/$lang';
+  final shotDir = Directory('$loc/images/phoneScreenshots')..createSync(recursive: true);
+  void put(String path, String text) {
+    if (text.isEmpty) return;
+    File(path)
+      ..parent.createSync(recursive: true)
+      ..writeAsStringSync('$text\n');
+  }
+
+  put('${root.path}/default_language.txt', lang);
+  put('${root.path}/contact_email.txt', str('contactEmail'));
+  put('${root.path}/contact_phone.txt', str('contactPhone').replaceAll(RegExp(r'[\s()-]'), ''));
+  put('${root.path}/contact_website.txt', str('website'));
+  put('$loc/title.txt', str('title'));
+  put('$loc/short_description.txt', str('shortDescription'));
+  put('$loc/full_description.txt', str('fullDescription'));
+  put('$loc/changelogs/$versionCode.txt', str('releaseNotes'));
+
+  // Hi-res icon 512x512: from the client's icon, or the same generated emblem the app uses.
+  final iconOut = '$loc/images/icon.png';
+  final ownIcon = File('$src/icon.png');
+  if (ownIcon.existsSync()) {
+    final i = img.decodePng(ownIcon.readAsBytesSync());
+    if (i == null) throw _WlError('$src/icon.png is not a PNG');
+    File(iconOut).writeAsBytesSync(
+        img.encodePng(img.copyResize(i, width: 512, height: 512, interpolation: img.Interpolation.average)));
+  } else {
+    final theme = (c['theme'] as Map).cast<String, String>();
+    _emblem(iconOut, 512, theme, background: theme['primary']!, scale: 0.62, bars: theme['onPrimary']!);
+  }
+  if (feature != null) feature.copySync('$loc/images/featureGraphic.${feature.path.split('.').last}');
+  for (var i = 0; i < shots.length && i < 8; i++) {
+    shots[i].copySync('${shotDir.path}/${i + 1}.${shots[i].path.split('.').last}');
+  }
+
+  // Answers for the Play Console forms the API cannot fill (App content).
+  String yes(Object? v) => v == true ? 'Yes' : 'No';
+  final login = p['loginRequired'] == true;
+  final forms = [
+    'Play Console answers for ${c['appName']} (${android['applicationId']})',
+    'Fill these by hand in Play Console -> App content. Generated from clients/$id/play.json.',
+    '',
+    'Published from:        ${str('account') == 'own' ? 'Our Play account' : "Client's own Play account"}',
+    'Developer name:        ${str('developerName')}',
+    'Play Console owner:    ${str('consoleEmail')}',
+    'Business name:         ${str('businessName')}',
+    'Business address:      ${str('businessAddress').replaceAll('\n', ', ')}',
+    'GSTIN / registration:  ${str('gstin')}',
+    'Licence:               ${str('financialLicense')}',
+    'Category:              ${str('category').isEmpty ? 'FINANCE' : str('category')}',
+    'Privacy policy:        ${str('privacyPolicyUrl')}',
+    'App access (login):    ${yes(login)}${login ? '  -> give Google a test login in App access' : ''}',
+    'Contains ads:          ${yes(p['containsAds'])}',
+    'Target age:            ${str('targetAge').isEmpty ? '18+' : str('targetAge')}',
+    'Data collected:        ${(p['dataCollected'] as List?)?.join(', ') ?? ''}',
+    'Account deletion URL:  ${str('deleteAccountUrl')}',
+    'Financial features:    declare the bullion trading features (Policy -> Financial features)',
+    'Testers (internal):    ${str('testers')}',
+  ];
+  File('$outDir/$id/play-console-forms.txt').writeAsStringSync('${forms.join('\n')}\n');
+
+  stdout.writeln('✓ Play metadata for $id ($lang, version code $versionCode): ${root.path}'
+      '\n  · ${shots.length.clamp(0, 8)} screenshots, feature graphic ${feature == null ? 'MISSING' : 'ok'}, icon 512 ok'
+      '\n  · forms to fill by hand: $outDir/$id/play-console-forms.txt');
+  return root.path;
+}
+
+int _shotNo(String path) => int.parse(RegExp(r'screenshot-(\d+)\.').firstMatch(path)!.group(1)!);
 
 // ---------------------------------------------------------------- build
 

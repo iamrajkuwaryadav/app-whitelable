@@ -186,10 +186,26 @@ client and swaps in the app name, which speeds up adding many clients.
 **No secrets here**: the repo is public. Keystores, passwords and the
 service-account JSON stay on the build machine or in AWS.
 
-Next code step: fastlane reads `play.json` and the images to write `supply`
-metadata (`title.txt`, `short_description.txt`, `full_description.txt`,
-`changelogs/<versionCode>.txt`, `images/featureGraphic`, `phoneScreenshots`),
-then uploads it together with the AAB.
+**From the Play tab to Play Store (done, fastlane untested until Ruby is installed):**
+
+```bash
+dart run tool/whitelabel.dart play-metadata goldline           # preview, warns about gaps
+dart run tool/whitelabel.dart play-metadata goldline --strict  # fail if anything is missing
+```
+writes `build_wl/<id>/metadata/android/` in fastlane `supply` layout:
+`default_language.txt`, `contact_email/phone/website.txt`, and under the
+language folder `title.txt`, `short_description.txt`, `full_description.txt`,
+`changelogs/<versionCode>.txt`, `images/icon.png` (512, from the client icon),
+`images/featureGraphic.jpg` and `images/phoneScreenshots/1.jpg…`. It also
+writes `build_wl/<id>/play-console-forms.txt`: the business and policy
+answers to type into Play Console → App content (the API cannot fill those).
+
+fastlane uses it automatically:
+- `fastlane android deploy client:<id>`: checks the listing first (`--strict`),
+  builds the AAB, uploads AAB + listing + "what's new". The track comes from
+  `play.json` (`track:` overrides). Production uses `play.json` rollout %
+  (`rollout:` overrides). `metadata:false` uploads only the AAB.
+- `fastlane android metadata client:<id>`: uploads only the listing.
 
 ### 1. What we need: checklist
 
@@ -267,16 +283,13 @@ Success means the build appears in Play Console → Internal testing (as a
    Play with `google_play_track_version_codes` across all tracks, add 1, and
    pass it to the build. This needs a new `--build-number <n>` option in
    `tool/whitelabel.dart build` that overrides the config value.
-2. **Release notes:** write `clients/<id>/fastlane/changelogs/<versionCode>.txt`
-   (or a default) and set `skip_upload_changelogs: false`.
-3. **Staged rollout:** pass `rollout:` to `upload_to_play_store` for
-   production, plus a `promote` lane (`track_promote_to`) to move internal →
-   production without rebuilding.
+2. ~~Release notes~~ **done**: "What's new" in the Play tab → `changelogs/<versionCode>.txt`.
+3. ~~Staged rollout~~ **done** (`rollout`). Still to add: a `promote` lane
+   (`track_promote_to`) to move internal → production without rebuilding.
 4. **`deploy_all` lane:** deploy many clients and continue past failures
    (same pattern as `build_all`), then print a summary.
-5. **Store listing as code (optional):** `fastlane supply init` per app
-   downloads the listing into `clients/<id>/metadata/android/`. Edit it there
-   and upload it with `skip_upload_metadata/images/screenshots: false`.
+5. ~~Store listing as code~~ **done**: Play tab → `play.json` →
+   `whitelabel.dart play-metadata` → `supply`.
 6. **Target SDK:** confirm that the app's `targetSdk` meets Play's current
    minimum before the first upload.
 7. Commit `android/Gemfile.lock`. Add `clients/*/signing/` checks to CI so a

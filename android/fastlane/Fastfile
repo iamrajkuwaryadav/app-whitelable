@@ -2,12 +2,17 @@
 #
 #   fastlane android build     client:goldline            # AAB  -> build_wl/goldline/
 #   fastlane android build     client:goldline type:apk   # APK  (for testing)
-#   fastlane android deploy    client:goldline track:internal
+#   fastlane android deploy    client:goldline track:internal   # AAB + store listing
+#   fastlane android deploy    client:goldline track:production rollout:20
+#   fastlane android metadata  client:goldline                  # store listing only
 #   fastlane android build_all                             # every client in clients/
 #   fastlane android build_all clients:goldline,silverleaf type:apk
 #
 # Client preparation (package, name, icon, splash, signing) is done by
 # tool/whitelabel.dart, so the Studio, the CLI and fastlane all build the same way.
+# The store listing (title, descriptions, what's new, icon, feature graphic,
+# screenshots, contact) comes from clients/<id>/play.json + clients/<id>/play/,
+# filled in the Studio's Play tab, via `whitelabel.dart play-metadata`.
 
 require "json"
 
@@ -33,6 +38,38 @@ def artifact_path(client, type)
   File.join(ROOT, "build_wl", client, "#{client}-#{a['versionName']}+#{a['versionCode']}.#{ext}")
 end
 
+# Play Store details filled in the Studio's Play tab (clients/<id>/play.json).
+def play_details(client)
+  path = File.join(ROOT, "clients", client, "play.json")
+  File.exist?(path) ? JSON.parse(File.read(path, encoding: "utf-8")) : {}
+end
+
+def play_json_key(client)
+  key = File.join(ROOT, "clients", client, "signing", "play-service-account.json")
+  UI.user_error!("Missing #{key} (Google Play service-account JSON)") unless File.exist?(key)
+  key
+end
+
+# Writes the listing in supply's layout to build_wl/<id>/metadata/android
+# (tool/whitelabel.dart play-metadata). --strict: stop if anything is missing.
+def play_metadata(client)
+  Dir.chdir(ROOT) { sh("dart", "run", "tool/whitelabel.dart", "play-metadata", client, "--strict") }
+  File.join(ROOT, "build_wl", client, "metadata", "android")
+end
+
+# Testing tracks upload as a draft by default (a new app on Play only accepts
+# drafts until its first release is rolled out by hand; pass status:completed
+# after that). Production rolls out to rollout% (play.json, default 100).
+def release_options(track, play, options)
+  if track == "production"
+    pct = (options[:rollout] || play["rollout"] || 100).to_f
+    return { release_status: "completed" } if pct >= 100
+    { release_status: "inProgress", rollout: (pct / 100.0).round(4).to_s }
+  else
+    { release_status: (options[:status] || "draft").to_s }
+  end
+end
+
 platform :android do
   desc "Prepare and build one client. Options: client:<id> type:aab|apk"
   lane :build do |options|
@@ -48,28 +85,49 @@ platform :android do
     out
   end
 
-  desc "Build an AAB and upload it to Google Play. Options: client:<id> track:internal|alpha|beta|production"
+  desc "Build an AAB and upload it to Google Play with its store listing."
+  desc "Options: client:<id> track:internal|alpha|beta|production rollout:20 status:draft|completed metadata:false"
   lane :deploy do |options|
     client = options[:client] or UI.user_error!("Pass client:<id>")
-    track = (options[:track] || "internal").to_s
-    key = File.join(ROOT, "clients", client, "signing", "play-service-account.json")
-    UI.user_error!("Missing #{key} (Google Play service-account JSON for this app)") unless File.exist?(key)
+    play = play_details(client)
+    track = (options[:track] || play["track"] || "internal").to_s
+    with_listing = options[:metadata].to_s != "false"
+    key = play_json_key(client)
     keystore = File.join(ROOT, "clients", client, "signing", "keystore.jks")
     UI.user_error!("Missing #{keystore}: Play rejects debug-signed bundles") unless File.exist?(keystore)
 
+    # Listing first: a missing field stops here, before a 5-minute build.
+    metadata = with_listing ? play_metadata(client) : nil
     aab = build(client: client, type: "aab")
-    upload_to_play_store(
+
+    upload = {
       package_name: client_config(client)["android"]["applicationId"],
+      json_key: key,
       aab: aab,
       track: track,
-      json_key: key,
-      release_status: track == "production" ? "completed" : "draft",
-      skip_upload_metadata: true,
+      skip_upload_metadata: !with_listing,
+      skip_upload_changelogs: !with_listing,
+      skip_upload_images: !with_listing,
+      skip_upload_screenshots: !with_listing
+    }.merge(release_options(track, play, options))
+    upload.merge!(metadata_path: metadata, sync_image_upload: true) if with_listing
+    upload_to_play_store(upload)
+    UI.success("#{client}: uploaded to #{track}#{with_listing ? ' with store listing' : ''}")
+  end
+
+  desc "Upload only the store listing (texts, icon, feature graphic, screenshots) from play.json. Options: client:<id>"
+  lane :metadata do |options|
+    client = options[:client] or UI.user_error!("Pass client:<id>")
+    upload_to_play_store(
+      package_name: client_config(client)["android"]["applicationId"],
+      json_key: play_json_key(client),
+      metadata_path: play_metadata(client),
+      skip_upload_apk: true,
+      skip_upload_aab: true,
       skip_upload_changelogs: true,
-      skip_upload_images: true,
-      skip_upload_screenshots: true
+      sync_image_upload: true
     )
-    UI.success("#{client}: uploaded to #{track}")
+    UI.success("#{client}: store listing updated")
   end
 
   desc "Build many clients one after another. Options: clients:a,b,c (default all) type:aab|apk"
