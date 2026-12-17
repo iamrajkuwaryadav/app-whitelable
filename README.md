@@ -250,7 +250,7 @@ email in their own Play Console. No client shares a password or key.
 | Need | Notes |
 |---|---|
 | App created in Play Console | **The API cannot create apps.** Create it by hand: name, default language, app/game, free/paid. |
-| **Upload key** (`keystore.jks`) | `keytool -genkeypair -v -keystore keystore.jks -alias upload -keyalg RSA -keysize 2048 -validity 10000`. Keep it forever. Losing it means asking Google for an upload-key reset. |
+| **Upload key** (`keystore.jks`) | `dart run tool/whitelabel.dart keygen <id>` (or `--all`): runs keytool like Android Studio's *Create new keystore* and writes `clients/<id>/signing/keystore.jks` (PKCS12, alias `upload`, RSA 2048, ~27 years) + `key.properties` with a random password. Never overwrites an existing key. `build` then signs with it automatically. **Back it up**: losing it means asking Google for an upload-key reset. |
 | `key.properties` | `storePassword=…`, `keyAlias=upload`, `keyPassword=…`. The format is already read by `tool/whitelabel.dart`. |
 | **Play App Signing** | On by default for new apps. Google keeps the real signing key; we only hold the upload key. |
 | **First AAB uploaded by hand** | Build it once (`fastlane android build client:<id>`) and upload it in Play Console → Internal testing. The API works only after the package exists in Play. |
