@@ -26,7 +26,7 @@ overall design see [README.md](../README.md); for the management summary see
 | Android SDK + **cmdline-tools** | Android Studio → SDK Manager → SDK Tools → *Android SDK Command-line Tools (latest)*. Without it, AAB builds fail with "failed to strip debug symbols". | `flutter doctor` shows no ✗ for the Android toolchain |
 | Java / `keytool` | Comes with Android Studio (`C:\Program Files\Android\Android Studio\jbr`). `whitelabel.dart keygen` finds it there. | — |
 | Ruby 3.3 + DevKit | `winget install RubyInstallerTeam.RubyWithDevKit.3.3` → installs to `C:\Ruby33-x64`. Open a **new** terminal afterwards so `ruby` is on PATH. | `ruby -v` |
-| fastlane | `cd android`, `bundle config set --local path vendor/bundle`, `bundle install` (version pinned in `android/Gemfile.lock`: fastlane 2.243.0) | `bundle exec fastlane lanes` |
+| fastlane | Inside the project only: `cd android`, `bundle config set --local path vendor/bundle`, `bundle install` (version pinned in `android/Gemfile.lock`: fastlane 2.243.0). Full details in [1.8](#18-ruby-and-fastlane-setup-in-detail) | `bundle exec fastlane lanes` |
 
 Project rule on this PC: the project is on `D:` and the pub cache on `C:`,
 so `kotlin.incremental=false` must stay in `android/gradle.properties`.
@@ -126,6 +126,112 @@ bundle exec fastlane android build_all clients:goldline,silverleaf
 ```
 Testing tracks upload as a **draft** until the app's first release has been
 rolled out by hand; after that, add `status:completed`.
+
+### 1.8 Ruby and fastlane setup in detail
+
+**How it is set up:** Ruby is installed on the PC. fastlane is installed
+**only inside this project** (`android/`), not globally, so every machine and
+the GitHub runner use exactly the same version.
+
+#### Where things are
+
+| What | Where | In git? |
+|---|---|---|
+| Ruby 3.3.13 + DevKit (MSYS2) | `C:\Ruby33-x64` (its `bin` folder is on the user PATH) | — |
+| `Gemfile` (says: we need the `fastlane` gem) | `android/Gemfile` | ✅ yes |
+| `Gemfile.lock` (pins fastlane **2.243.0** and its ~104 gems; includes the `x86_64-linux` platform for CI) | `android/Gemfile.lock` | ✅ yes |
+| Installed gems | `android/vendor/bundle/` | ❌ no (git-ignored) |
+| Bundler setting "gems are in vendor/bundle" | `android/.bundle/config` | ❌ no (git-ignored) |
+| Our lanes: `build`, `deploy`, `metadata`, `build_all` | `android/fastlane/Fastfile` | ✅ yes |
+| `Appfile` (empty on purpose: the package differs per client and is read from `config.json`) | `android/fastlane/Appfile` | ✅ yes |
+| fastlane run reports | `android/fastlane/report.xml`, `android/fastlane/README.md` | ❌ no (git-ignored) |
+
+DevKit is included because some of fastlane's gems compile native code on Windows.
+
+#### Install on a new Windows PC (or the office laptop)
+
+```powershell
+# 1. Ruby (once per PC)
+winget install RubyInstallerTeam.RubyWithDevKit.3.3
+# 2. Close and reopen the terminal (or restart VS Code) so `ruby` is on PATH
+ruby -v          # ruby 3.3.13 …
+bundle -v        # Bundler 2.5.x
+
+# 3. fastlane, inside the project
+cd <project>\android
+bundle config set --local path vendor/bundle
+bundle install   # installs the exact versions from Gemfile.lock (~5 min the first time)
+
+# 4. Check
+bundle exec fastlane lanes   # lists build, deploy, metadata, build_all
+```
+
+What was run on the dev PC on 16 Dec 2026, in order:
+1. `winget install RubyInstallerTeam.RubyWithDevKit.3.3 --scope user`
+2. `bundle config set --local path vendor/bundle`
+3. `bundle install`
+4. `bundle lock --add-platform x86_64-linux`, so the lock file also works on
+   GitHub's Linux runners
+5. `bundle exec fastlane android build client:goldline`, which produced a
+   signed AAB ✅
+
+#### Running fastlane
+
+Always run it from `android/` and always prefix it with `bundle exec`, which
+uses the version pinned in `Gemfile.lock`:
+
+```powershell
+cd d:\multitalent_poc\android
+bundle exec fastlane lanes
+bundle exec fastlane android build client:goldline
+```
+
+To keep the output quiet, run these first in the same terminal (optional):
+```powershell
+$env:LANG='en_US.UTF-8'; $env:LC_ALL='en_US.UTF-8'
+$env:FASTLANE_SKIP_UPDATE_CHECK='1'; $env:FASTLANE_HIDE_CHANGELOG='1'; $env:FASTLANE_OPT_OUT_USAGE='1'
+```
+
+#### Warnings you can ignore
+
+| Message | Meaning |
+|---|---|
+| `fastlane requires your locale to be set to UTF-8` | Cosmetic on Windows; set `LANG` as above to hide it |
+| `Support for your Ruby version (3.3.13) is going away… 3.4.0 or newer` | Ruby 3.3 still works. Upgrade later (below) |
+| `Node.js 20 is deprecated` (in GitHub Actions logs) | GitHub's notice about action versions; no effect on our builds |
+
+#### Upgrading
+
+- **fastlane:** `cd android`, `bundle update fastlane`. Commit the new
+  `Gemfile.lock`.
+- **Ruby 3.4:** `winget install RubyInstallerTeam.RubyWithDevKit.3.4`, open a
+  new terminal, then `cd android` and `bundle install`. Remove the old
+  `C:\Ruby33-x64` from PATH if both versions are present.
+
+#### On GitHub Actions or a self-hosted runner (planned `deploy-play.yml`)
+
+```yaml
+- uses: ruby/setup-ruby@v1
+  with:
+    ruby-version: "3.3"
+    bundler-cache: true          # runs bundle install and caches vendor/bundle
+    working-directory: android
+- run: bundle exec fastlane android deploy client:${{ matrix.client }}
+  working-directory: android
+```
+A self-hosted runner (company GitHub) needs Ruby installed once, plus
+internet access to rubygems.org for `bundle install`.
+
+#### Troubleshooting
+
+| Problem | Fix |
+|---|---|
+| `ruby` / `bundle` not recognized | Open a new terminal. Otherwise add `C:\Ruby33-x64\bin` to PATH |
+| `Could not find gem 'fastlane'` | You are not in `android/`, or `bundle install` was not run there |
+| `fastlane` (without `bundle exec`) not found | Expected: fastlane is not installed globally. Use `bundle exec fastlane …` |
+| Native gem fails to build during `bundle install` | Ruby was installed without DevKit. Reinstall the `RubyWithDevKit` package, or run `ridk install` and choose the MSYS2 toolchain |
+| `bundle install` fails on the CI runner with a platform error | `Gemfile.lock` lacks the runner's platform: `bundle lock --add-platform x86_64-linux`, then commit |
+| AAB build inside fastlane fails with `failed to strip debug symbols` | Android SDK cmdline-tools missing; see 1.1 |
 
 ---
 
@@ -231,6 +337,14 @@ Yes. Verified on 17 Dec with a real GitHub build of kubergold (version code
 3). The phone APK is still signed with the demo key (SHA-256 `2174c329…`), so
 updates install over the old app. The Play upload keys exist only on the dev
 PC and are not used by GitHub builds.
+
+### Where is fastlane, and how was Ruby set up?
+Ruby 3.3.13 (with DevKit) is installed on the PC at `C:\Ruby33-x64` with
+winget. fastlane is **not** global: it is installed inside the project in
+`android/vendor/bundle/`, with the version pinned by `android/Gemfile.lock`
+(fastlane 2.243.0). Our lanes are in `android/fastlane/Fastfile`. Run it as
+`cd android` then `bundle exec fastlane …`. Steps for a new machine:
+[1.8](#18-ruby-and-fastlane-setup-in-detail).
 
 ### Will this work on the company's private GitHub (GitHub Enterprise Server)?
 Mostly, yes. See [white-label-flow.md §6](white-label-flow.md#6-running-on-the-companys-internal-github-github-enterprise-server).
