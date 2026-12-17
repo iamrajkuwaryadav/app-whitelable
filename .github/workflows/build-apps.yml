@@ -130,11 +130,14 @@ jobs:
           cp "$file" "build_wl/$ID/$ID.$ext"
           name=$(python3 -c "import json;print(json.load(open('clients/$ID/config.json'))['appName'])")
           notes="$name — built $(date -u '+%Y-%m-%d %H:%M UTC') from ${GITHUB_SHA::7}. Versioned file: $(basename "$file")"
+          # GitHub's API sometimes answers HTTP 500 for a moment: retry before
+          # failing a build that already succeeded.
+          retry() { for n in 1 2 3; do "$@" && return 0; echo "attempt $n failed, retrying in $((n * 10)) s"; sleep $((n * 10)); done; return 1; }
           if ! gh release view "app-$ID" >/dev/null 2>&1; then
-            gh release create "app-$ID" --target "$GITHUB_SHA" --title "$name" --notes "$notes" --latest=false
+            retry gh release create "app-$ID" --target "$GITHUB_SHA" --title "$name" --notes "$notes" --latest=false
           else
-            gh release edit "app-$ID" --title "$name" --notes "$notes"
+            retry gh release edit "app-$ID" --title "$name" --notes "$notes"
           fi
-          gh release upload "app-$ID" "build_wl/$ID/$ID.$ext" "$file" --clobber
+          retry gh release upload "app-$ID" "build_wl/$ID/$ID.$ext" "$file" --clobber
           echo "### $name" >> "$GITHUB_STEP_SUMMARY"
           echo "https://github.com/$GITHUB_REPOSITORY/releases/download/app-$ID/$ID.$ext" >> "$GITHUB_STEP_SUMMARY"
