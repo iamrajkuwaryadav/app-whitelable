@@ -261,6 +261,19 @@
       <div class="hint" style="margin-bottom:10px">Fill these for every client that goes to Play Store. They are saved in GitHub as <code>clients/&lt;id&gt;/play.json</code> (images in <code>clients/&lt;id&gt;/play/</code>), and fastlane reads them from there.</div>
       <div id="playList"><div class="hint"><span class="spin"></span> Loading…</div></div>
     </div>
+    <div class="card">
+      <h2>Connect Play Store</h2>
+      <div id="connectInfo"></div>
+      <button class="btn block" id="checkAllBtn" onclick="checkPlay()">Check all clients</button>
+      <div id="checkMsg"></div>
+      <details style="margin-top:10px"><summary style="font-weight:700;cursor:pointer">One-time setup (our side)</summary>
+        <ol style="font-size:13px;color:var(--muted);padding-left:20px">
+          <li>Google Cloud Console → create a project → enable <b>Google Play Android Developer API</b>.</li>
+          <li>IAM &amp; Admin → Service accounts → <b>Create</b> (no roles needed) → Keys → Add key → <b>JSON</b>.</li>
+          <li>GitHub repo → Settings → Secrets and variables → Actions → New repository secret <b>PLAY_SERVICE_ACCOUNT_JSON</b> → paste the whole JSON file. Never paste it here or in chat.</li>
+          <li>Tap <b>Check all clients</b>. Our service-account email then shows above; every client invites that one email, so one key serves all clients.</li>
+        </ol></details>
+    </div>
     <div class="msg warn">Never type passwords, the keystore or the service-account JSON here. This repository is public. Those stay only on the build PC or in AWS.</div>
     <div class="card">
       <div class="f"><label>Client</label><select id="playApp" onchange="openPlay(this.value)"></select></div>
@@ -1114,7 +1127,8 @@ async function loadPlay(id, force) {
 async function loadPlayAll() {
   if (!apps.length) return;
   try {
-    await Promise.all(apps.map(a => loadPlay(a.id)));
+    await Promise.all([...apps.map(a => loadPlay(a.id)), loadPlayConn()]);
+    renderConnInfo();
     if (!pcur || !apps.some(a => a.id === pcur)) openPlay(cur?.id && apps.some(a => a.id === cur.id) ? cur.id : apps[0].id, true);
     renderPlayList();
   } catch (e) { $('playList').innerHTML = `<div class="msg err">${esc(e.message)}</div>`; }
@@ -1130,7 +1144,8 @@ const filled = (f, v) => f.type === 'check' ? v === true : f.type === 'multi' ? 
 const shotNames = files => Object.keys(files).filter(n => /^screenshot-\d+\.(png|jpe?g)$/.test(n)).sort((a, b) => parseInt(a.slice(11)) - parseInt(b.slice(11)));
 function playStatus(id) {
   const p = play[id]; if (!p) return null;
-  const missing = PLAY_FIELDS.filter(f => f.req && !filled(f, playVal(id, f))).map(f => f.label);
+  const linked = connOf(id)?.status === 'connected';
+  const missing = PLAY_FIELDS.filter(f => f.req && !filled(f, playVal(id, f)) && !(linked && ['appCreated', 'serviceAccountInvited'].includes(f.k))).map(f => f.label);
   if (!p.files['feature-graphic.jpg']) missing.push('Feature graphic');
   if (shotNames(p.files).length < 2) missing.push('2+ screenshots');
   const total = PLAY_FIELDS.filter(f => f.req).length + 2;
@@ -1141,7 +1156,7 @@ function renderPlayList() {
     const c = a.cfg || {}, st = playStatus(a.id);
     const pct = st ? Math.round(st.done / st.total * 100) : 0;
     return `<div class="app ${pcur === a.id ? 'cur' : ''}" style="cursor:pointer" onclick="openPlay('${a.id}')">
-      <div class="info"><b>${esc(c.appName || a.id)}</b><small>${esc(c.android?.applicationId || '')} · v${esc(c.android?.versionName || '?')} (${esc(c.android?.versionCode ?? '?')})</small>
+      <div class="info"><div class="row"><b style="flex:1">${esc(c.appName || a.id)}</b>${connBadge(a.id)}</div><small>${esc(c.android?.applicationId || '')} · v${esc(c.android?.versionName || '?')} (${esc(c.android?.versionCode ?? '?')})</small>
         <div class="bar ${pct === 100 ? 'full' : ''}"><i style="width:${pct}%"></i></div>
         <small>${st ? (st.missing.length ? `${st.done}/${st.total} ready · missing: ${esc(st.missing.slice(0, 3).join(', '))}${st.missing.length > 3 ? '…' : ''}` : '✓ Ready for Play Store') : 'Loading…'}</small></div></div>`;
   }).join('');
@@ -1169,7 +1184,7 @@ function openPlay(id, quiet) {
 }
 function renderPlayForm() {
   const id = pcur, data = pOverride || play[id]?.data;
-  $('playForm').innerHTML = PLAY.map(s => `<details class="card" ${s.open ? 'open' : ''}><summary>${esc(s.sec)}</summary><div class="in">${
+  $('playForm').innerHTML = connCardHtml(id) + PLAY.map(s => `<details class="card" ${s.open ? 'open' : ''}><summary>${esc(s.sec)}</summary><div class="in">${
     s.graphics ? `
       <div class="f"><label>App icon 512×512</label><div class="hint">✓ Made automatically from the logo on the Edit tab.</div></div>
       <div class="f"><label>Feature graphic 1024×500 <span style="color:var(--err)">*</span></label>
@@ -1183,7 +1198,7 @@ function renderPlayForm() {
     : s.fields.map(f => pFieldHtml(f, playVal(id, f, data))).join('')}</div></details>`).join('');
   renderPlayImages(); pCounts();
   const ed = canEdit();
-  document.querySelectorAll('#tab-play input, #tab-play select, #tab-play textarea, #tab-play button').forEach(e => { if (e.id !== 'playApp') e.disabled = !ed; });
+  document.querySelectorAll('#tab-play input, #tab-play select, #tab-play textarea, #tab-play button').forEach(e => { if (e.id !== 'playApp' && !e.classList.contains('ro-ok')) e.disabled = !ed; });
   $('playCopyRow').hidden = !ed;
   $('playMsg').innerHTML = ed ? '' : '<div class="msg info">View-only. Add a token in ⚙ to fill in production details.</div>';
 }
@@ -1307,6 +1322,117 @@ async function playSave() {
   } catch (e) {
     $('playMsg2').innerHTML = `<div class="msg err">Save failed: ${esc(e.message)}</div>`;
   } finally { $('playSaveBtn').disabled = false; }
+}
+
+
+// ---------------------------------------------------------------- Play connection
+// One service account (ours) is invited by every client into their own Play
+// Console. "Check connection" runs play-check.yml, which writes the result to
+// play-status.json on the studio-status branch (never main).
+const CHECK_WORKFLOW = 'play-check.yml', STATUS_BRANCH = 'studio-status';
+const CONN = {
+  connected:      ['b-success', '✓ Connected'],
+  app_missing:    ['b-failure', 'App not found'],
+  no_access:      ['b-failure', 'Not invited'],
+  api_disabled:   ['b-failure', 'API off'],
+  bad_key:        ['b-failure', 'Key problem'],
+  not_configured: ['b-queued',  'Not set up'],
+  error:          ['b-failure', 'Error'],
+};
+let playConn = {clients: {}}, checkTimer = null;
+async function loadPlayConn() {
+  try {
+    const f = await gh(R(`/contents/play-status.json?ref=${STATUS_BRANCH}`));
+    playConn = JSON.parse(b64ToText(f.content)); playConn.clients ??= {};
+  } catch (e) { if (!/Not Found|No commit found/.test(e.message)) throw e; playConn = {clients: {}}; }
+}
+const connOf = id => playConn.clients?.[id];
+function connBadge(id) {
+  const c = connOf(id);
+  if (!c) return '<span class="badge b-queued">Not checked</span>';
+  if (c.package && c.package !== appCfg(id).android?.applicationId) return '<span class="badge b-queued">Package changed: check again</span>';
+  const [cls, label] = CONN[c.status] || CONN.error;
+  return `<span class="badge ${cls}">${label}</span>`;
+}
+function inviteText(id) {
+  const c = appCfg(id), email = playConn.serviceAccountEmail || '<service account email>';
+  return `Hi, to let us publish "${c.appName}" (${c.android?.applicationId}) on Google Play for you:
+
+1. Open Google Play Console → Users and permissions → Invite new users.
+2. Email address: ${email}
+3. App permissions → Add app → "${c.appName}", and tick:
+   • View app information (read-only)
+   • Release to production, exclude devices, and use Play App Signing
+   • Release apps to testing tracks
+   • Manage testing tracks and edit tester lists
+   • Manage store presence
+4. Account permissions: leave all off. Tap "Invite user".
+
+The app must already be created in your Play Console. You don't need to share any password or key with us.`;
+}
+function renderConnInfo() {
+  const email = playConn.serviceAccountEmail;
+  const ids = apps.map(a => a.id), ok = ids.filter(id => connOf(id)?.status === 'connected').length;
+  $('connectInfo').innerHTML = email
+    ? `<div class="f"><label>Our service account (clients invite this email)</label>
+         <div class="row"><input type="text" readonly value="${esc(email)}"><button class="btn small ro-ok" onclick="copyText(playConn.serviceAccountEmail, 'Email copied')">Copy</button></div></div>
+       <div class="hint">${ok} of ${ids.length} clients connected${playConn.checkedAt ? ` · last check ${ago(playConn.checkedAt)}` : ''}</div>`
+    : `<div class="msg info">Not set up yet. Do the one-time setup below, then tap <b>Check all clients</b>. The email to share with clients appears here after the first check.</div>`;
+}
+function connCardHtml(id) {
+  const c = connOf(id), a = appCfg(id);
+  return `<details class="card" open><summary>Connect Play Store <span id="connBadge">${connBadge(id)}</span></summary><div class="in">
+    <div class="hint" style="margin-bottom:8px">${c ? `${esc(c.message)} <i>(checked ${ago(c.checkedAt)})</i>` : 'Not checked yet.'}</div>
+    <ol style="font-size:13px;color:var(--muted);padding-left:20px;margin:0 0 10px">
+      <li>The client creates <b>${esc(a.appName)}</b> (<code>${esc(a.android?.applicationId)}</code>) in their Play Console and uploads the first AAB.</li>
+      <li>Send them the invite steps below. They invite our service account; no password or key is shared.</li>
+      <li>Tap <b>Check connection</b>. ✓ Connected means fastlane can upload this app.</li>
+    </ol>
+    <div class="row" style="flex-wrap:wrap">
+      <button class="btn small ro-ok" onclick="copyText(inviteText(pcur), 'Invite steps copied. Paste them to the client.')">📋 Copy invite steps</button>
+      ${navigator.share ? `<button class="btn small ro-ok" onclick="navigator.share({text: inviteText(pcur)}).catch(() => {})">↗ Share</button>` : ''}
+      <button class="btn small primary" onclick="checkPlay([pcur])">Check connection</button>
+    </div>
+    <div id="connMsg"></div>
+  </div></details>`;
+}
+function copyText(t, ok) {
+  navigator.clipboard?.writeText(t).then(() => alert(ok), () => prompt('Copy this:', t)) ?? prompt('Copy this:', t);
+}
+async function checkPlay(ids) {
+  if (!canEdit()) return;
+  ids = ids || apps.map(a => a.id);
+  const rid = 'c' + Date.now().toString(36);
+  const msg = html => { $('checkMsg').innerHTML = html; if ($('connMsg') && ids.includes(pcur)) $('connMsg').innerHTML = html; };
+  msg('<div class="msg info"><span class="spin"></span> Starting the check on GitHub…</div>');
+  try {
+    await gh(R(`/actions/workflows/${CHECK_WORKFLOW}/dispatches`), {method:'POST', body: JSON.stringify({ref:S.branch, inputs:{clients: ids.join(','), request_id: rid}})});
+  } catch (e) {
+    return msg(`<div class="msg err">Could not start the check: ${esc(e.message)}${/Not Found/.test(e.message) ? '\n(Is .github/workflows/play-check.yml pushed, and does the token have Actions: Read and write?)' : ''}</div>`);
+  }
+  const started = Date.now();
+  clearTimeout(checkTimer);
+  const poll = async () => {
+    try {
+      const r = await gh(R(`/actions/workflows/${CHECK_WORKFLOW}/runs?per_page=5`));
+      const run = (r.workflow_runs || []).find(x => x.display_title.includes(rid));
+      if (run?.status === 'completed') {
+        await loadPlayConn();
+        renderConnInfo(); renderPlayList();
+        if (ids.includes(pcur)) renderPlayForm();
+        const bad = ids.filter(id => connOf(id)?.status !== 'connected');
+        const res = run.conclusion !== 'success'
+          ? `<div class="msg err">The check itself failed. Open GitHub → Actions → "Check Play connection" for the log.</div>`
+          : bad.length ? `<div class="msg warn">${ids.length - bad.length} connected, ${bad.length} not: ${bad.map(esc).join(', ')}. Open each client below to see why.</div>`
+          : `<div class="msg ok">✓ All ${ids.length} connected.</div>`;
+        msg(res);
+        return;
+      }
+      msg(`<div class="msg info"><span class="spin"></span> Checking ${ids.length === 1 ? esc(ids[0]) : ids.length + ' clients'} on GitHub… (${Math.round((Date.now() - started) / 1000)} s, usually under a minute)</div>`);
+    } catch (e) { msg(`<div class="msg err">${esc(e.message)}</div>`); return; }
+    if (Date.now() - started < 600e3) checkTimer = setTimeout(poll, 5000);
+  };
+  checkTimer = setTimeout(poll, 5000);
 }
 
 // ---------------------------------------------------------------- tabs

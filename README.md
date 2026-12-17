@@ -208,6 +208,24 @@ fastlane uses it automatically:
   (`rollout:` overrides). `metadata:false` uploads only the AAB.
 - `fastlane android metadata client:<id>`: uploads only the listing.
 
+### 0b. Connect each client's Play Store (Studio → Play → Connect Play Store)
+
+One service account of ours serves **all** clients: each client invites its
+email in their own Play Console. No client shares a password or key.
+
+1. One-time (us): Google Cloud project → enable *Google Play Android Developer
+   API* → service account → JSON key → repo secret
+   **`PLAY_SERVICE_ACCOUNT_JSON`** (Settings → Secrets → Actions).
+2. Per client: they create the app, upload the first AAB, then invite our
+   service-account email (the Studio's **Copy invite steps / Share** button
+   gives them the exact steps and permissions).
+3. **Check connection** (one client) or **Check all clients** runs
+   `.github/workflows/play-check.yml` → `tool/play_check.py`, which opens and
+   deletes a Play "edit" per package (changes nothing). Results:
+   `connected`, `app_missing`, `no_access`, `api_disabled`, `bad_key`,
+   `not_configured`, `error`, saved to `play-status.json` on the
+   **`studio-status`** branch (never main) and shown as badges in the Studio.
+
 ### 1. What we need: checklist
 
 **Tools (on the build machine or CI runner)**

@@ -1,0 +1,88 @@
+# Checks that our Google Play service account can reach each client's app
+# ("Check connection" in the Studio's Play tab). Changes nothing in Play.
+#
+# One-time setup: Settings → Secrets and variables → Actions → New repository
+# secret PLAY_SERVICE_ACCOUNT_JSON = the whole service-account JSON key.
+# One key serves every client: each client invites the service-account email
+# in their own Play Console (Users and permissions).
+#
+# Results go to play-status.json on the branch "studio-status" (not main), so
+# checks never add commits to main or clash with saves from the Studio.
+name: Check Play connection
+run-name: "Check Play connection: ${{ inputs.clients || 'all' }} ${{ inputs.request_id }}"
+
+on:
+  workflow_dispatch:
+    inputs:
+      clients:
+        description: "Comma-separated client ids (empty = all)"
+        required: false
+        default: ""
+      request_id:
+        description: "Set by the Studio so it can find this run"
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+concurrency:
+  group: play-check
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Google auth library
+        run: pip install --quiet --disable-pip-version-check google-auth requests
+
+      - name: Check each client
+        env:
+          PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          CLIENTS: ${{ inputs.clients }}
+        run: |
+          python tool/play_check.py > "$RUNNER_TEMP/new.json"
+          python - "$RUNNER_TEMP/new.json" >> "$GITHUB_STEP_SUMMARY" <<'EOF'
+          import json, sys
+          r = json.load(open(sys.argv[1]))
+          print(f"### Play connection ({r['serviceAccountEmail'] or 'no key'})\n\n| Client | Package | Status | |\n|---|---|---|---|")
+          for cid, c in r["clients"].items():
+              print(f"| {cid} | {c.get('package') or ''} | {c['status']} | {c['message']} |")
+          EOF
+
+      - name: Save results to the studio-status branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -e
+          mkdir "$RUNNER_TEMP/st" && cd "$RUNNER_TEMP/st"
+          git init -q
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git remote add origin "${GITHUB_SERVER_URL/https:\/\//https://x-access-token:${GH_TOKEN}@}/${GITHUB_REPOSITORY}.git"
+          for attempt in 1 2 3; do
+            if git fetch -q --depth 1 origin studio-status 2>/dev/null; then
+              git checkout -q -B studio-status FETCH_HEAD
+            else
+              git checkout -q --orphan studio-status
+            fi
+            python - "$RUNNER_TEMP/new.json" <<'EOF'
+          import json, os, sys
+          new = json.load(open(sys.argv[1]))
+          old = json.load(open("play-status.json")) if os.path.exists("play-status.json") else {"clients": {}}
+          old.setdefault("clients", {}).update(new["clients"])
+          if new["serviceAccountEmail"]:
+              old["serviceAccountEmail"] = new["serviceAccountEmail"]
+          old["checkedAt"] = new["checkedAt"]
+          json.dump(old, open("play-status.json", "w"), indent=2)
+          EOF
+            git add play-status.json
+            git commit -q -m "Play connection check: ${{ inputs.clients || 'all' }}" || exit 0
+            git push -q origin HEAD:studio-status && exit 0
+            echo "push raced with another check, retrying"; sleep 5
+          done
+          exit 1
