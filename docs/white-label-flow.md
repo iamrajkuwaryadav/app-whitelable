@@ -1,8 +1,9 @@
 # White-Label Bullion App: Process Overview
 
 **Prepared for:** Management review
-**Date:** 16 December 2026
-**Status:** Demo-ready. Play Store automation in progress.
+**Date:** 17 December 2026
+**Status:** Demo-ready. Play Store automation in progress: listing, connection check, upload keys and signed AAB build are done; the first Play upload is next.
+**See also:** [Setup guide, solved problems and FAQ](setup-and-faq.md)
 
 ## Summary
 
@@ -87,10 +88,14 @@ Steps 1–4 work today. Steps 5–7 are the Play Store work currently in progres
 | GitHub build of one or many clients | ✅ Done | arm64 APK; AAB option available |
 | Mobile Studio: create, edit, build, delete, install QR | ✅ Done | |
 | Play tab and store-listing export for fastlane | ✅ Done | |
+| Connect Play Store: one service account for all clients, connection check | ✅ Done | Real check waits for our service-account key |
+| Upload (signing) keys for every client | ✅ Done (dev PC) | Made by one command; backup pending; move to AWS/S3 for production |
+| fastlane installed, signed AAB build | ✅ Done | Tested with goldline |
+| Phone flow re-verified after the Play changes | ✅ Done | Real GitHub build, 17 Dec |
 | Remote configuration from AWS at runtime | ✅ Done in code | Per-client JSON not hosted yet |
-| Release signing keys in AWS Secrets Manager | ⏳ Needed | |
-| Private repository | ⏳ Needed | Client data is currently public |
-| First run of the fastlane upload to Play | ⏳ Needed | Lanes written, not yet run |
+| Signing keys stored in AWS (S3+KMS or Secrets Manager) | ⏳ Needed | No per-client secrets by hand, even for 500 clients |
+| Private repository | ⏳ Needed | Client data is currently public; the company GitHub solves this |
+| First upload to Play with fastlane | ⏳ Needed | Needs the app created in Play Console + service-account key |
 | Automatic version code | ⏳ Needed | |
 | Real bullion API in place of mock data | ⏳ Needed | |
 | iOS build and test on a Mac | Later | |
@@ -100,7 +105,7 @@ Steps 1–4 work today. Steps 5–7 are the Play Store work currently in progres
 ## 5. Decisions needed from management
 
 1. **Make the repository private.** The free plan includes 2,000 build minutes per month; a full 100-app build takes about 300–400 minutes. GitHub Pages on a private repository requires a paid plan, or the Studio must be hosted elsewhere.
-2. **AWS Secrets Manager access** to store each client's upload key and our Play service-account key.
+2. **AWS access** (S3 + KMS, or Secrets Manager) to store each client's upload key and our Play service-account key. With 500 clients nobody adds keys by hand: a script creates and stores them.
 3. **Client Play accounts:** each client opens its own Play Console **organization** account (USD 25 one-time, requires a D-U-N-S number). New personal accounts must run a 14-day closed test with at least 12 testers before going to production.
 4. **One pilot client** for the first upload to the internal testing track.
 

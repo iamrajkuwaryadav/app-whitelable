@@ -9,9 +9,13 @@ splash, colour theme and AWS JSON config, and its own Play Store listing.
 - **Built APKs:** [Releases](https://github.com/iamrajkuwaryadav/app-whitelable/releases)
 - **Detailed guide:** [WHITELABEL.md](WHITELABEL.md)
 - **Process overview for management (flow diagrams + status email):** [docs/white-label-flow.md](docs/white-label-flow.md)
+- **Setup guide, solved problems and FAQ:** [docs/setup-and-faq.md](docs/setup-and-faq.md)
 
-> **Status:** demo-ready POC. Android APKs build on GitHub and install on
-> phones. Play Store publishing still needs the steps in
+> **Status (17 Dec 2026):** demo-ready POC. Android APKs build on GitHub and
+> install on phones. For Play Store: the Studio collects each client's store
+> details and checks the Play connection, upload keys exist for all clients
+> (dev PC), and fastlane builds signed AABs. The first real Play upload needs
+> the app created in Play Console and our service-account key. See
 > [Road to production](#road-to-production-100-clients-on-play-store).
 
 ---
@@ -25,7 +29,8 @@ flowchart LR
     B -- "push with [build]<br/>or Build button" --> D[GitHub Actions<br/>build-apps.yml]
     D -- "apply: icons, splash,<br/>package, name" --> E[flutter build]
     E --> F[Release app-&lt;id&gt;<br/>&lt;id&gt;.apk]
-    F -- link / QR --> G[Phone install]
+    F -- "pages.yml copies it" --> P[Studio site<br/>/apk/&lt;id&gt;.apk]
+    P -- "Install button / QR" --> G[Phone install]
     H[(AWS remote config)] -. "theme, features,<br/>prices at runtime" .-> G
 ```
 
@@ -47,6 +52,9 @@ clients/goldline/
   logo.png              # 512×512, in-app logo
   icon.png              # 1024×1024, launcher icon
   icon_foreground.png   # 1024×1024, adaptive icon foreground
+  play.json             # Play Store details (Studio → Play tab)
+  play/                 # feature-graphic.jpg, screenshot-N.jpg
+  signing/              # NOT in git: keystore.jks + key.properties (+ play-service-account.json)
 ```
 
 Current clients: `goldline`, `silverleaf`, `royalmint`, `kubergold`,
@@ -66,8 +74,9 @@ Current clients: `goldline`, `silverleaf`, `royalmint`, `kubergold`,
    products, support and AWS.
 4. **Preview** tab: check the look.
 5. **Save & Build.** The Build tab shows progress (about 2–4 min).
-6. When it shows ✅, tap **Install**, then open the link or QR on the phone and
-   allow "Install unknown apps".
+6. When it shows ✅, tap **Install** (in Chrome). The download comes from the
+   Studio's own site (`/apk/<id>.apk`), which is ready 1–2 min after the build.
+   Allow "Install unknown apps" when asked.
 
 ### B. Update an existing app
 Change anything, tap **+1** next to **Version code** in the Edit tab, and run
@@ -114,10 +123,10 @@ What is **done** and what is still **needed**:
 | Branding: name, package, icon, splash, colours | ✅ Done | — | — |
 | Script and CI build of many apps | ✅ Done (APK, arm64) | Build **AAB** for Play | Dev |
 | Mobile Studio | ✅ Done | Restrict to the team; audit who changed what | Dev |
-| **Signing** | One shared demo debug key | A release/upload key per client (or one upload key with Play App Signing), kept in AWS Secrets Manager or S3+KMS. GitHub allows only 100 secrets per repo, which is not enough for 100 clients × 2. | Dev + owner |
+| **Signing** | Demo key for phone builds. **Upload keys for all 5 clients** made with `whitelabel.dart keygen` (dev PC, git-ignored) | Back them up; for 500 clients store them in S3+KMS (or use one shared upload key) and fetch per build. GitHub allows only 100 secrets per repo. | Dev + owner |
 | **Repo visibility** | Public | **Private.** Client configs and logos must not be public. The free plan gives 2000 Action minutes/month (one full 100-app build is about 300–400 min). Pages on a private repo needs a paid plan, or host the Studio elsewhere. | Owner |
-| **Play Store upload** | Not automated | fastlane `supply` lane uploads the AAB to the internal/production track. It needs a **service-account JSON** for each client's Play Console. The lanes exist in `android/fastlane` but are untested. | Dev + each client |
-| **First listing per app** | — | Done **by hand once per app** in Play Console: create the app, store listing, screenshots, Data Safety, content rating, privacy policy URL. Later updates are automatic. fastlane metadata can fill listing text and screenshots. | Owner/ops |
+| **Play Store upload** | fastlane installed; `build` lane makes signed AABs; `deploy`/`metadata` lanes written; Studio checks the Play connection | **One** service-account JSON for all clients (each client invites its email). First real upload: pilot client on the internal track. | Dev + each client |
+| **First listing per app** | Studio Play tab collects listing, graphics and policy answers; `play-metadata` exports them for fastlane | Creating the app, the first AAB and the App content forms stay **manual once per app** (the API can't do them). | Owner/ops |
 | **versionCode** | Bumped by hand (+1 button in the Studio) | Auto-increment in CI (e.g. from the run number) so Play never rejects an upload | Dev |
 | **Real data** | Mock prices and orders | Connect `lib/data/api_client.dart` to the real bullion/AWS API: login, live rates, orders, KYC | Backend + Dev |
 | **Remote config** | Supported in code | Host a per-client JSON on S3/CloudFront and fill `aws.remoteConfigUrl` | Backend |
@@ -137,8 +146,8 @@ What is **done** and what is still **needed**:
 ### What each new client must provide
 - App name, package ID (e.g. `com.clientname.bullion`), logo (PNG, 1024×1024
   for the icon), brand colours (or a colour JSON)
-- Their Play Console developer account, plus a service account with release
-  rights for our CI
+- Their Play Console developer account (organization), with our service-account
+  email invited (Studio → Play → Copy invite steps)
 - Privacy policy URL, support phone, email and WhatsApp
 - API/AWS endpoint details and the products they trade
 
@@ -146,9 +155,11 @@ What is **done** and what is still **needed**:
 
 ## Play Store deployment automation (fastlane): plan
 
-> **Status:** planned, not built yet. `android/fastlane/Fastfile` already has
-> `build`, `deploy` and `build_all` lanes, but they have never been run. Work
-> through this section in order.
+> **Status (17 Dec):** Ruby + fastlane installed; `build` lane tested (signed
+> AAB); listing export, connection check and upload keys done. `deploy` and
+> `metadata` lanes are written but not run against Play yet (they need the app
+> in Play Console + our service-account key). Still to build: the CI
+> `deploy-play.yml`, keys in AWS/S3, auto versionCode.
 
 ### The target flow
 
@@ -187,7 +198,7 @@ client and swaps in the app name, which speeds up adding many clients.
 **No secrets here**: the repo is public. Keystores, passwords and the
 service-account JSON stay on the build machine or in AWS.
 
-**From the Play tab to Play Store (done, fastlane untested until Ruby is installed):**
+**From the Play tab to Play Store:**
 
 ```bash
 dart run tool/whitelabel.dart play-metadata goldline           # preview, warns about gaps
@@ -271,10 +282,11 @@ after 50 clients (100-secret limit). That is why the keys go to AWS.
 
 ### 3. Local first run (one pilot client)
 ```bash
+dart run tool/whitelabel.dart keygen goldline   # done: upload key in clients/goldline/signing/
 cd android
-bundle install
-# put keystore.jks, key.properties, play-service-account.json in clients/goldline/signing/
-bundle exec fastlane android build  client:goldline             # signed AAB in build_wl/goldline/
+bundle config set --local path vendor/bundle && bundle install   # done on the dev PC
+# put play-service-account.json in clients/goldline/signing/
+bundle exec fastlane android build  client:goldline             # done: signed AAB in build_wl/goldline/
 bundle exec fastlane run validate_play_store_json_key json_key:../clients/goldline/signing/play-service-account.json
 bundle exec fastlane android deploy client:goldline track:internal
 ```
@@ -331,6 +343,8 @@ Success means the build appears in Play Console → Internal testing (as a
 | `You uploaded an APK or Android App Bundle that was signed in debug mode` | `clients/<id>/signing/` missing in that run, so whitelabel.dart fell back to the demo key |
 | `The Android App Bundle was signed with the wrong key` | Wrong upload key for that app; check the AWS secret for that client |
 | `Only releases with status draft may be created on draft app` | The app isn't fully set up/published yet. Keep `release_status: draft` until the first manual release goes live. |
+| `failed to strip debug symbols` (AAB build) | Install Android SDK cmdline-tools |
+| More (APK download stuck, Pages deploy, HTTP 500…) | See [docs/setup-and-faq.md](docs/setup-and-faq.md#2-problems-we-hit-and-how-they-were-solved) |
 
 ---
 
@@ -340,10 +354,13 @@ Success means the build appears in Play Console → Internal testing (as a
 |---|---|
 | `lib/` | The app (config, theme, mock data, screens) |
 | `clients/` | One folder per client, plus `_template` |
-| `tool/whitelabel.dart` | CLI: list, new, validate, apply, build, build-all |
+| `tool/whitelabel.dart` | CLI: list, new, validate, apply, build, build-all, keygen, play-metadata |
+| `tool/play_check.py` | Play connection check (run by `play-check.yml`) |
 | `tool/studio.dart`, `tool/studio.html` | Local Studio (laptop or Wi-Fi) |
 | `studio-web/` | Mobile Studio on GitHub Pages |
-| `.github/workflows/` | `build-apps.yml` (build and release), `pages.yml` (Studio site) |
-| `android/fastlane/` | build, deploy and build_all lanes (Play upload) |
+| `.github/workflows/` | `build-apps.yml` (build and release), `pages.yml` (Studio site + APK copies), `play-check.yml` (Play connection check → `studio-status` branch) |
+| `android/fastlane/` | build, deploy, metadata and build_all lanes (Play upload); `Gemfile.lock` pins fastlane |
 | `ci/demo-debug.keystore` | Shared **demo-only** signing key. Never use it for Play. |
 | `WHITELABEL.md` | Detailed guide |
+| `docs/white-label-flow.md` | Process overview for management |
+| `docs/setup-and-faq.md` | Setup guides, solved problems, FAQ |
